@@ -1,3 +1,4 @@
+import { PainelMapeamento } from "./painel-mapeamento";
 import { useMemo, useState } from "react";
 import { calcularDre, type LinhaDre } from "../lib/dre";
 import { useModeloDre } from "./use-modelo-dre";
@@ -16,6 +17,13 @@ export function MapeamentoDre({ linhas, dePara, setDePara }: {
   }, [dePara, destinos]);
   const valores = useMemo(() => calcularDre(contas, linhas, ativos), [contas, linhas, ativos]);
   const mapeadas = linhas.filter((l) => ativos[l.id]).length;
+  const detalhe = linhas.filter((l) => l.tipo !== "T");
+  const pendente = detalhe.filter((l) => !ativos[l.id]).reduce((t, l) => t + Math.abs(l.valor), 0);
+  const ultimoTotal = [...contas].reverse().find((c) => c.tipo === "S");
+  const totaisOrig = linhas.filter((l) => l.tipo === "T");
+  const origFinal = totaisOrig.length ? (totaisOrig[totaisOrig.length - 1]?.valor ?? 0) : detalhe.reduce((t, l) => t + l.valor, 0);
+  const somaVinc = detalhe.filter((l) => ativos[l.id]).reduce((t, l) => t + l.valor, 0);
+  const somaDest = linhas.filter((l) => ativos[l.id]).reduce((t, l) => t + l.valor, 0);
 
   if (linhas.length === 0) return (
     <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
@@ -26,6 +34,10 @@ export function MapeamentoDre({ linhas, dePara, setDePara }: {
 
   return (
     <>
+      <PainelMapeamento titulo="DRE" vinculadas={detalhe.filter((l) => ativos[l.id]).length} total={detalhe.length} valorPendente={pendente} divergencias={[
+        { item: "Resultado do exercício", original: origFinal, padronizado: ultimoTotal ? (valores[ultimoTotal.id] ?? 0) : 0 },
+        { item: "Linhas vinculadas (sem totalizadoras) × total enviado ao modelo", original: somaVinc, padronizado: somaDest },
+      ]} />
       <p className="mb-3 text-sm text-muted-foreground">{linhas.length} linhas na DRE da ECD · {mapeadas} vinculadas. Sem hierarquia: cada linha vinculada soma no destino escolhido.</p>
       <nav className="mb-4 flex gap-1 border-b border-border" role="tablist" aria-label="Abas da DRE">
         {([["literal", "Transcrição literal DRE"], ["depara", "De-Para DRE"], ["padrao", "DRE padronizada"]] as const).map(([k, n]) => (

@@ -5,6 +5,7 @@ import { ModeloDre } from "../components/modelo-dre";
 import { MapeamentoDre } from "../components/mapeamento-dre";
 import { parseDre, EXEMPLO_J150, type LinhaDre } from "../lib/dre";
 import { ModeloDfc } from "../components/modelo-dfc";
+import { PainelMapeamento } from "../components/painel-mapeamento";
 import { MapeamentoDfc } from "../components/mapeamento-dfc";
 import type { LinhaDfc } from "../lib/dfc";
 import { useConta } from "../components/conta-provider";
@@ -25,8 +26,7 @@ import {
   parseEcd,
   type Ecd,
   type LinhaBalanco,
-  type ContaPadrao,
-} from "../lib/ecd";
+  type ContaPadrao, valorNatural } from "../lib/ecd";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -246,6 +246,12 @@ function Index() {
 
   const totAtivo = saldo["1"] ?? 0;
   const totPassivo = saldo["2"] ?? 0;
+  const raizes = linhas.filter((l) => !l.codSup || !linhas.some((x) => x.id === l.codSup));
+  const origAtivo = raizes.filter((l) => l.grupoBal === "A").reduce((t, l) => t + valorNatural(l.grupoBal, l.vlFin, l.dcFin), 0);
+  const origPassivo = raizes.filter((l) => l.grupoBal !== "A").reduce((t, l) => t + valorNatural(l.grupoBal, l.vlFin, l.dcFin), 0);
+  const coberta = (l: (typeof linhas)[number]) => { let c: (typeof linhas)[number] | undefined = l; const vistos = new Set<string>(); while (c && !vistos.has(c.id)) { if (deParaAtivo[c.id]) return true; vistos.add(c.id); const sup: string = c.codSup; c = linhas.find((x) => x.id === sup); } return false; };
+  const pendenteBal = analiticas.filter((l) => !coberta(l)).reduce((t, l) => t + Math.abs(valorNatural(l.grupoBal, l.vlFin, l.dcFin)), 0);
+  const cobertasAnal = analiticas.filter(coberta).length;
 
   return (
     <div className="min-h-screen bg-background">
@@ -296,6 +302,11 @@ function Index() {
           </div>
         ) : (
           <>
+            <PainelMapeamento titulo="Balanço Patrimonial" vinculadas={cobertasAnal} total={analiticas.length} valorPendente={pendenteBal} divergencias={[
+              { item: "Total do Ativo", original: origAtivo, padronizado: totAtivo },
+              { item: "Total do Passivo + PL", original: origPassivo, padronizado: totPassivo },
+              { item: "Ativo − Passivo (deve ser zero)", original: origAtivo - origPassivo, padronizado: totAtivo - totPassivo },
+            ]} />
             <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Info titulo="Empresa" valor={ecd.empresa || "—"} sub={ecd.cnpj} />
               <Info titulo="Período" valor={`${data(ecd.dtIni)} a ${data(ecd.dtFin)}`} sub={`${linhas.length} linhas no balanço`} />

@@ -1,3 +1,4 @@
+import { PainelMapeamento } from "./painel-mapeamento";
 import { useMemo, useState } from "react";
 import { calcularDfc, parseDfc, EXEMPLO_DFC, type LinhaDfc } from "../lib/dfc";
 import { useModeloDfc } from "./use-modelo-dfc";
@@ -17,6 +18,13 @@ export function MapeamentoDfc({ linhas, setLinhas, dePara, setDePara }: {
   }, [dePara, destinos]);
   const valores = useMemo(() => calcularDfc(contas, linhas, ativos), [contas, linhas, ativos]);
   const mapeadas = linhas.filter((l) => ativos[l.id]).length;
+  const detalhe = linhas.filter((l) => l.tipo !== "T");
+  const pendente = detalhe.filter((l) => !ativos[l.id]).reduce((t, l) => t + Math.abs(l.valor), 0);
+  const ultimoTotal = [...contas].reverse().find((c) => c.tipo === "S");
+  const totaisOrig = linhas.filter((l) => l.tipo === "T");
+  const origFinal = totaisOrig.length ? (totaisOrig[totaisOrig.length - 1]?.valor ?? 0) : detalhe.reduce((t, l) => t + l.valor, 0);
+  const somaVinc = detalhe.filter((l) => ativos[l.id]).reduce((t, l) => t + l.valor, 0);
+  const somaDest = linhas.filter((l) => ativos[l.id]).reduce((t, l) => t + l.valor, 0);
 
   const importar = (
     <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -42,6 +50,10 @@ export function MapeamentoDfc({ linhas, setLinhas, dePara, setDePara }: {
   return (
     <>
       {importar}
+      <PainelMapeamento titulo="DFC" vinculadas={detalhe.filter((l) => ativos[l.id]).length} total={detalhe.length} valorPendente={pendente} divergencias={[
+        { item: "Saldo final de caixa", original: origFinal, padronizado: ultimoTotal ? (valores[ultimoTotal.id] ?? 0) : 0 },
+        { item: "Linhas vinculadas (sem totalizadoras) × total enviado ao modelo", original: somaVinc, padronizado: somaDest },
+      ]} />
       <p className="mb-3 text-sm text-muted-foreground">{linhas.length} linhas na DFC importada · {mapeadas} vinculadas. Sem hierarquia: cada linha vinculada soma no destino escolhido.</p>
       <nav className="mb-4 flex gap-1 border-b border-border" role="tablist" aria-label="Abas da DFC">
         {([["literal", "Transcrição literal DFC"], ["depara", "De-Para DFC"], ["padrao", "DFC padronizada"]] as const).map(([k, n]) => (
