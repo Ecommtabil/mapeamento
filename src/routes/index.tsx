@@ -67,7 +67,7 @@ function Index() {
   const [ecd, setEcd] = useState<Ecd | null>(null);
   const [dePara, setDePara] = useState<Record<string, string>>({});
   const [deParaCarregado, setDeParaCarregado] = useState(false);
-  const [aba, setAba] = useState<"depara" | "literal" | "padrao">("depara");
+  const [aba, setAba] = useState<"depara" | "literal" | "padrao">("literal");
   const [filtro, setFiltro] = useState<"todas" | "pendentes" | "analiticas">("todas");
   const [erro, setErro] = useState("");
   const [mostrarModelo, setMostrarModelo] = useState(!!user);
@@ -223,7 +223,7 @@ function Index() {
             </section>
 
             <nav className="mb-4 flex gap-1 border-b border-border" role="tablist">
-              {([["depara", "De-Para"], ["literal", "Transcrição literal"], ["padrao", "Balanço padronizado"]] as const).map(([k, n]) => (
+              {([["literal", "Transcrição literal"], ["depara", "De-Para"], ["padrao", "Balanço padronizado"]] as const).map(([k, n]) => (
                 <button key={k} role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
                   className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${aba === k ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
                   {n}
