@@ -53,6 +53,13 @@ async function lerNiveisSalvos(client: SupabaseClient<Database>): Promise<number
   return data?.niveis ?? null;
 }
 
+/** Identidades já usadas (inclusive contas excluídas), para não repetir a chave de uma conta removida. */
+async function lerExcluidas(client: SupabaseClient<Database>): Promise<Set<string>> {
+  const { data, error } = await client.from("balanco_ajustes_usuario").select("codigo").eq("excluida", true);
+  if (error) throw new Error("Não foi possível carregar os ajustes do seu modelo.");
+  return new Set((data ?? []).map((e) => e.codigo));
+}
+
 async function lerModelo(client: SupabaseClient<Database>): Promise<ContaPadrao[]> {
   return ordenar(await lerContasBrutas(client));
 }
@@ -70,9 +77,25 @@ export const incluirContaModelo = createServerFn({ method: "POST" })
     checarNiveis(atualizado, await lerNiveis(context.supabase));
     const conta = atualizado.find((c) => c.codigo === data.codigo);
     if (!conta) throw new Error("Conta inválida.");
-    const { error } = await context.supabase.from("balanco_contas_usuario").insert({
-      user_id: context.userId, codigo: conta.codigo, nome: conta.nome, grupo: conta.grupo, codigo_superior: data.superior,
-    });
+    const brutas = await lerContasBrutas(context.supabase);
+    const excluidas = await lerExcluidas(context.supabase);
+    const ocupadas = new Set(brutas.map((c) => c.codigoOriginal));
+    let error;
+    if (excluidas.has(conta.codigo)) {
+      ({ error } = await context.supabase.from("balanco_ajustes_usuario").upsert({
+        user_id: context.userId, codigo: conta.codigo, nome: conta.nome, excluida: false, novo_codigo: null,
+      }));
+    } else if (ocupadas.has(conta.codigo)) {
+      let identidade = conta.codigo;
+      for (let n = 900000000; ocupadas.has(identidade) || excluidas.has(identidade); n += 1) identidade = `${data.superior}.${n}`;
+      ({ error } = await context.supabase.rpc("inserir_conta_balanco_posicao", {
+        etapas: [], p_identidade: identidade, p_superior: data.superior, p_codigo: conta.codigo, p_nome: conta.nome, p_grupo: conta.grupo,
+      }));
+    } else {
+      ({ error } = await context.supabase.from("balanco_contas_usuario").insert({
+        user_id: context.userId, codigo: conta.codigo, nome: conta.nome, grupo: conta.grupo, codigo_superior: data.superior,
+      }));
+    }
     if (error) throw new Error(error.code === "23505" ? "Este código já existe no seu modelo. Atualize a página." : "Não foi possível salvar a conta. Confira os dados e tente novamente.");
     return conta;
   });
@@ -171,7 +194,7 @@ export const inserirContaPosicao = createServerFn({ method: "POST" })
         return { codigo: c.codigoOriginal, nome: c.nome, novo_codigo: cod === c.codigoOriginal ? null : cod };
       });
     });
-    const usados = new Set(brutas.flatMap((c) => [c.codigo, c.codigoOriginal]));
+    const usados = new Set([...brutas.flatMap((c) => [c.codigo, c.codigoOriginal]), ...await lerExcluidas(context.supabase)]);
     let identidade = data.codigo;
     for (let n = 900000000; usados.has(identidade) || deslocadas.length > 0 && identidade === data.codigo; n += 1) identidade = `${data.superior}.${n}`;
     const { error } = await context.supabase.rpc("inserir_conta_balanco_posicao", {
@@ -211,9 +234,7 @@ export const definirNiveis = createServerFn({ method: "POST" })
     const atual = new Map(brutas.map((c) => [c.codigoOriginal, c.codigo]));
     const novas = sugestoesFaltantes(ordenar(brutas.map((c) => ({ codigo: c.codigo, nome: c.nome, grupo: c.grupo }))), data.niveis, atual)
       .filter((c) => !originais.has(c.codigo));
-    const { data: excluidas, error: erroEx } = await context.supabase.from("balanco_ajustes_usuario").select("codigo").eq("excluida", true);
-    if (erroEx) throw new Error("Não foi possível carregar os ajustes do seu modelo.");
-    const removidas = new Set((excluidas ?? []).map((e) => e.codigo));
+    const removidas = await lerExcluidas(context.supabase);
     for (const nivel of [4, 5]) {
       const doNivel = novas.filter((c) => nivelConta(c.codigo) === nivel);
       const reativar = doNivel.filter((c) => removidas.has(c.codigo)).map((c) => ({
