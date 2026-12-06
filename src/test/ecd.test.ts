@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, deParaDoModelo, consolidar, conflitosHierarquia, EXEMPLO_ECD, MODELO_PADRAO, parseEcd } from "../lib/ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, remapearDePara, deParaDoModelo, consolidar, conflitosHierarquia, EXEMPLO_ECD, MODELO_PADRAO, parseEcd } from "../lib/ecd";
 
 describe("ECD", () => {
   const ecd = parseEcd(EXEMPLO_ECD);
@@ -112,6 +112,40 @@ describe("Modelo de balanço ajustável", () => {
   it("recusa nomes vazios e códigos não numéricos", () => {
     expect(() => adicionarContaPadrao(MODELO_PADRAO, "1.1", "1.1.10", "  ")).toThrow("nome");
     expect(() => adicionarContaPadrao(MODELO_PADRAO, "1.1", "1.1.x", "Conta")).toThrow("código numérico");
+  });
+  it("altera código e conta-mãe levando as filhas e os vínculos do de-para", () => {
+    const comFilha = adicionarContaPadrao(MODELO_PADRAO, "1.1.1", "1.1.1.1", "Caixa da filial");
+    const modelo = editarContaPadrao(comFilha, "1.1.1", "Disponibilidades", "1.2.6", "1.2");
+    expect(modelo.some((c) => c.codigo === "1.1.1")).toBe(false);
+    expect(modelo.find((c) => c.codigo === "1.2.6")).toEqual({ codigo: "1.2.6", nome: "Disponibilidades", grupo: "A" });
+    expect(modelo.find((c) => c.codigo === "1.2.6.1")?.nome).toBe("Caixa da filial");
+    const mapa = remapearDePara({ "1": "1", "1.1": "1.1", "1.1.1": "1.1.1", "1.1.1.01": "1.1.1.1" }, "1.1.1", "1.2.6");
+    expect(mapa["1.1.1"]).toBe("1.2.6");
+    expect(mapa["1.1.1.01"]).toBe("1.2.6.1");
+    const saldo = consolidar(parseEcd(EXEMPLO_ECD).linhas, mapa, "vlFin", modelo);
+    expect(saldo["1.2.6.1"]).toBe(20000);
+    expect(saldo["1.2.6"]).toBe(200000);
+    expect(saldo["1"]).toBe(1000000);
+    expect(saldo["1.1"]).toBe(400000);
+  });
+  it("permite renomear uma conta para outra mãe sem perder o saldo próprio", () => {
+    const modelo = editarContaPadrao(MODELO_PADRAO, "1.1.9", "Outros ativos", "1.2.6", "1.2");
+    const saldo = consolidar(parseEcd(EXEMPLO_ECD).linhas, { "1.1.1": "1.2.6" }, "vlFin", modelo);
+    expect(saldo["1.2.6"]).toBe(200000);
+    expect(saldo["1.2"]).toBe(200000);
+  });
+  it("recusa códigos duplicados e mudança entre Ativo e Passivo", () => {
+    expect(() => editarContaPadrao(MODELO_PADRAO, "1.1.1", "Disponível", "1.1.2", "1.1")).toThrow("já existe");
+    expect(() => editarContaPadrao(MODELO_PADRAO, "1.1.9", "Outros", "2.1.8", "2.1")).toThrow("mesmo grupo");
+  });
+  it("recusa mover uma conta para a própria ramificação ou para uma mãe inexistente", () => {
+    expect(() => editarContaPadrao(MODELO_PADRAO, "1.1", "Circulante", "1.1.1.9", "1.1.1")).toThrow("própria ramificação");
+    expect(() => editarContaPadrao(MODELO_PADRAO, "1.1.9", "Outros", "1.8.1", "1.8")).toThrow("conta-mãe existente");
+  });
+  it("mantém código e conta-mãe dos grupos principais durante a edição do nome", () => {
+    expect(editarContaPadrao(MODELO_PADRAO, "1", "Ativo total", "1", "")[0]?.nome).toBe("Ativo total");
+    expect(() => editarContaPadrao(MODELO_PADRAO, "1", "Ativo", "3", "")).toThrow("grupos principais");
+    expect(() => editarContaPadrao(MODELO_PADRAO, "2", "Passivo", "2.1", "2")).toThrow("grupos principais");
   });
   it("consolida nas contas adicionadas sem duplicar saldo nas mães", () => {
     const modelo = adicionarContaPadrao(MODELO_PADRAO, "1.1.1", "1.1.1.1", "Caixa da filial");

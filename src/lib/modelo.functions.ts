@@ -5,7 +5,13 @@ import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, type Conta
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
-async function lerModelo(client: SupabaseClient<Database>): Promise<ContaPadrao[]> {
+interface ContaBruta extends ContaPadrao {
+  codigoOriginal: string;
+}
+
+const ordenar = (contas: ContaPadrao[]) => contas.sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
+
+async function lerContasBrutas(client: SupabaseClient<Database>): Promise<ContaBruta[]> {
   const { data: base, error } = await client.from("balanco_contas_base").select("codigo,nome,grupo");
   if (error) throw new Error("Não foi possível carregar o plano inicial.");
   const contas = [...(base ?? [])];
@@ -16,18 +22,28 @@ async function lerModelo(client: SupabaseClient<Database>): Promise<ContaPadrao[
     contas.push(...(data ?? []));
     if ((data?.length ?? 0) < 1000) break;
   }
-  const ajustes = new Map<string, { nome: string | null; excluida: boolean }>();
+  const ajustes = new Map<string, { nome: string | null; excluida: boolean; novo_codigo: string | null }>();
   for (let inicio = 0; ; inicio += 1000) {
     const { data, error: erro } = await client.from("balanco_ajustes_usuario")
-      .select("codigo,nome,excluida").order("codigo").range(inicio, inicio + 999);
+      .select("codigo,nome,excluida,novo_codigo").order("codigo").range(inicio, inicio + 999);
     if (erro) throw new Error("Não foi possível carregar os ajustes do seu modelo.");
     for (const ajuste of data ?? []) ajustes.set(ajuste.codigo, ajuste);
     if ((data?.length ?? 0) < 1000) break;
   }
   return contas.filter((c) => !ajustes.get(c.codigo)?.excluida).map((c) => {
     if (c.grupo !== "A" && c.grupo !== "P") throw new Error("Grupo inválido no modelo.");
-    return { ...c, nome: ajustes.get(c.codigo)?.nome ?? c.nome, grupo: c.grupo } as ContaPadrao;
-  }).sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
+    const ajuste = ajustes.get(c.codigo);
+    return {
+      codigoOriginal: c.codigo,
+      codigo: ajuste?.novo_codigo ?? c.codigo,
+      nome: ajuste?.nome ?? c.nome,
+      grupo: c.grupo,
+    };
+  });
+}
+
+async function lerModelo(client: SupabaseClient<Database>): Promise<ContaPadrao[]> {
+  return ordenar(await lerContasBrutas(client));
 }
 
 export const obterModelo = createServerFn({ method: "GET" })
@@ -51,14 +67,30 @@ export const incluirContaModelo = createServerFn({ method: "POST" })
 
 export const editarContaModelo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ codigo: z.string().min(1).max(100), nome: z.string().trim().min(1).max(200) }))
+  .inputValidator(z.object({
+    codigo: z.string().min(1).max(100),
+    nome: z.string().trim().min(1).max(200),
+    novoCodigo: z.string().trim().min(1).max(100),
+    superior: z.string().max(100),
+  }))
   .handler(async ({ data, context }) => {
-    const modelo = await lerModelo(context.supabase);
-    editarContaPadrao(modelo, data.codigo, data.nome);
-    const { error } = await context.supabase.from("balanco_ajustes_usuario").upsert({
-      user_id: context.userId, codigo: data.codigo, nome: data.nome, excluida: false,
+    const brutas = await lerContasBrutas(context.supabase);
+    const modelo = ordenar(brutas);
+    const atualizado = editarContaPadrao(modelo, data.codigo, data.nome, data.novoCodigo, data.superior);
+    const nomes = new Map(atualizado.map((c) => [c.codigo, c.nome]));
+    const afetadas = brutas.filter((c) => c.codigo === data.codigo || c.codigo.startsWith(`${data.codigo}.`));
+    const ajustes = afetadas.map((conta) => {
+      const novoCodigo = data.novoCodigo + conta.codigo.slice(data.codigo.length);
+      return {
+        user_id: context.userId,
+        codigo: conta.codigoOriginal,
+        nome: nomes.get(novoCodigo) ?? conta.nome,
+        excluida: false,
+        novo_codigo: novoCodigo === conta.codigoOriginal ? null : novoCodigo,
+      };
     });
-    if (error) throw new Error("Não foi possível editar a conta. Atualize o modelo e tente novamente.");
+    const { error } = await context.supabase.from("balanco_ajustes_usuario").upsert(ajustes);
+    if (error) throw new Error("Não foi possível editar a conta. Confira o código, a conta-mãe e as contas filhas.");
     return lerModelo(context.supabase);
   });
 
@@ -66,10 +98,16 @@ export const excluirContaModelo = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator(z.object({ codigo: z.string().min(1).max(100) }))
   .handler(async ({ data, context }) => {
-    const modelo = await lerModelo(context.supabase);
+    const brutas = await lerContasBrutas(context.supabase);
+    const modelo = ordenar(brutas);
     excluirContaPadrao(modelo, data.codigo);
+    const conta = brutas.find((c) => c.codigo === data.codigo);
+    if (!conta) throw new Error("Conta não encontrada. Atualize o modelo.");
     const { error } = await context.supabase.from("balanco_ajustes_usuario").upsert({
-      user_id: context.userId, codigo: data.codigo, excluida: true,
+      user_id: context.userId,
+      codigo: conta.codigoOriginal,
+      excluida: true,
+      novo_codigo: conta.codigo === conta.codigoOriginal ? null : conta.codigo,
     });
     if (error) throw new Error("Não foi possível excluir a conta. Confira se há contas filhas e atualize o modelo.");
     return lerModelo(context.supabase);

@@ -10,6 +10,7 @@ import {
   consolidar,
   deParaDoModelo,
   conflitosHierarquia,
+  remapearDePara,
   EXEMPLO_ECD,
   MODELO_PADRAO,
   parseEcd,
@@ -65,6 +66,7 @@ function Index() {
   });
   const [ecd, setEcd] = useState<Ecd | null>(null);
   const [dePara, setDePara] = useState<Record<string, string>>({});
+  const [deParaCarregado, setDeParaCarregado] = useState(false);
   const [aba, setAba] = useState<"depara" | "literal" | "padrao">("depara");
   const [filtro, setFiltro] = useState<"todas" | "pendentes" | "analiticas">("todas");
   const [erro, setErro] = useState("");
@@ -73,7 +75,10 @@ function Index() {
     queryClient.setQueryData(["modelo-balanco", user?.id], atualizado);
     await queryClient.invalidateQueries({ queryKey: ["modelo-balanco", user?.id] });
   };
-  const editarMutation = useMutation({ mutationFn: editarConta, onSuccess: atualizarModelo });
+  const editarMutation = useMutation({ mutationFn: editarConta, onSuccess: async (atualizado, variaveis) => {
+    setDePara((anterior) => remapearDePara(anterior, variaveis.data.codigo, variaveis.data.novoCodigo));
+    await atualizarModelo(atualizado);
+  } });
   const excluirMutation = useMutation({ mutationFn: excluirConta, onSuccess: async (atualizado, variaveis) => {
     setDePara((anterior) => Object.fromEntries(Object.entries(anterior).filter(([, codigo]) => codigo !== variaveis.data.codigo)));
     await atualizarModelo(atualizado);
@@ -91,11 +96,13 @@ function Index() {
       if (s) setDePara(JSON.parse(s) as Record<string, string>);
     } catch {
       /* ignora */
+    } finally {
+      setDeParaCarregado(true);
     }
   }, []);
   useEffect(() => {
-    localStorage.setItem(CHAVE, JSON.stringify(dePara));
-  }, [dePara]);
+    if (deParaCarregado) localStorage.setItem(CHAVE, JSON.stringify(dePara));
+  }, [dePara, deParaCarregado]);
 
   function carregar(texto: string) {
     const r = parseEcd(texto);

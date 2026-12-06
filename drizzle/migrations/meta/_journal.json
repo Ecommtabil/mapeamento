@@ -15,6 +15,20 @@
       "when": 1796577070447,
       "tag": "0001_ajustes_individuais_modelo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796578141976,
+      "tag": "0002_editar_codigo_e_hierarquia_modelo",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796578242615,
+      "tag": "0003_corrigir_campo_novo_codigo_ajustes",
+      "breakpoints": true
     }
   ]
 }

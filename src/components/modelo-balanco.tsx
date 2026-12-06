@@ -6,7 +6,7 @@ import { useConta } from "./conta-provider";
 
 export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregando, falha, tentarNovamente }: {
   modelo: ContaPadrao[]; onAdd: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
-  onEdit: (conta: { codigo: string; nome: string }) => Promise<unknown>;
+  onEdit: (conta: { codigo: string; nome: string; novoCodigo: string; superior: string }) => Promise<unknown>;
   onDelete: (codigo: string) => Promise<unknown>; usos: Record<string, number>;
   carregando: boolean; falha: boolean; tentarNovamente: () => void;
 }) {
@@ -19,9 +19,21 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregand
   const [salvando, setSalvando] = useState(false);
   const [editando, setEditando] = useState<ContaPadrao | null>(null);
   const [nomeEdicao, setNomeEdicao] = useState("");
+  const [codigoEdicao, setCodigoEdicao] = useState("");
+  const [superiorEdicao, setSuperiorEdicao] = useState("");
   const [excluindo, setExcluindo] = useState<ContaPadrao | null>(null);
   const bloqueado = !user || carregando || falha || salvando;
   const superiorAtivo = modelo.some((c) => c.codigo === superior) ? superior : "1";
+
+  function iniciarEdicao(conta: ContaPadrao) {
+    setEditando(conta);
+    setNomeEdicao(conta.nome);
+    setCodigoEdicao(conta.codigo);
+    setSuperiorEdicao(conta.codigo.includes(".") ? conta.codigo.slice(0, conta.codigo.lastIndexOf(".")) : "");
+    setExcluindo(null);
+    setErro("");
+    setMensagem("");
+  }
 
   async function editar(event: FormEvent) {
     event.preventDefault();
@@ -29,9 +41,11 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregand
     setSalvando(true);
     setErro(""); setMensagem("");
     try {
-      editarContaPadrao(modelo, editando.codigo, nomeEdicao);
-      await onEdit({ codigo: editando.codigo, nome: nomeEdicao.trim() });
-      setMensagem(`Conta ${editando.codigo} atualizada no seu modelo.`);
+      editarContaPadrao(modelo, editando.codigo, nomeEdicao, codigoEdicao, superiorEdicao);
+      await onEdit({ codigo: editando.codigo, nome: nomeEdicao.trim(), novoCodigo: codigoEdicao.trim(), superior: superiorEdicao });
+      setMensagem(editando.codigo === codigoEdicao.trim()
+        ? `Conta ${editando.codigo} atualizada no seu modelo.`
+        : `Conta ${editando.codigo} alterada para ${codigoEdicao.trim()}. A ramificação e os vínculos do De-Para foram atualizados.`);
       setEditando(null);
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Não foi possível editar a conta.");
@@ -75,7 +89,7 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregand
   return (
     <section aria-labelledby="modelo-titulo" className="mb-6 rounded-lg border border-border bg-card p-5">
       <h2 id="modelo-titulo" className="text-lg font-semibold">Modelo de balanço</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Adicione, renomeie ou exclua contas no seu modelo individual, inclusive as contas do plano inicial. As alterações aparecem no De-Para e no balanço padronizado, sem afetar outros usuários.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Adicione, edite ou exclua contas no seu modelo individual, inclusive as contas do plano inicial. Altere nome, código e conta-mãe; as mudanças aparecem no De-Para e no balanço padronizado, sem afetar outros usuários.</p>
       <AcessoConta />
       {carregando && <p role="status" className="mt-3 text-sm">Carregando seu modelo…</p>}
       {falha && <div role="alert" className="mt-3 text-sm text-destructive">Não foi possível carregar seu modelo. <button type="button" onClick={tentarNovamente} className="underline">Tentar novamente</button></div>}
@@ -96,13 +110,26 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregand
       </fieldset>
       </form>
       {editando && <form onSubmit={(e) => void editar(e)} className="mt-4 rounded-md border border-border bg-muted p-4" aria-label="Editar conta">
-        <p className="text-sm font-medium">Editar conta {editando.codigo}</p>
-        <p className="mt-1 text-xs text-muted-foreground">O código e a conta-mãe são mantidos para preservar a hierarquia e os vínculos do De-Para.</p>
-        <fieldset disabled={bloqueado} className="mt-3 flex flex-wrap items-end gap-3">
-          <label className="grow text-sm font-medium">Nome da conta<input autoFocus required maxLength={200} value={nomeEdicao} onChange={(e) => setNomeEdicao(e.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" /></label>
-          <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">{salvando ? "Salvando…" : "Salvar edição"}</button>
-          <button type="button" onClick={() => setEditando(null)} className="rounded-md border border-input px-4 py-2 text-sm">Cancelar edição</button>
+        <p className="text-sm font-medium">Editar conta {editando.codigo} — {editando.nome}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Ao mudar o código ou a conta-mãe, todas as contas filhas e seus vínculos do De-Para acompanham a alteração. Os grupos principais mantêm seus códigos.</p>
+        <fieldset disabled={bloqueado} className="mt-3 grid items-end gap-3 disabled:opacity-50 lg:grid-cols-3">
+          <label className="text-sm font-medium">Nome da conta
+            <input autoFocus required maxLength={200} value={nomeEdicao} onChange={(e) => setNomeEdicao(e.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
+          </label>
+          <label className="text-sm font-medium">Código da conta
+            <input required disabled={bloqueado || editando.codigo === "1" || editando.codigo === "2"} value={codigoEdicao} onChange={(e) => setCodigoEdicao(e.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 disabled:opacity-60" />
+          </label>
+          <label className="text-sm font-medium">Conta-mãe
+            <select required={editando.codigo !== "1" && editando.codigo !== "2"} disabled={bloqueado || editando.codigo === "1" || editando.codigo === "2"} value={superiorEdicao} onChange={(e) => setSuperiorEdicao(e.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 disabled:opacity-60">
+              {(editando.codigo === "1" || editando.codigo === "2") && <option value="">Grupo principal</option>}
+              {modelo.filter((c) => c.grupo === editando.grupo && c.codigo !== editando.codigo && !c.codigo.startsWith(`${editando.codigo}.`)).map((c) => <option key={c.codigo} value={c.codigo}>{c.codigo} {c.nome}</option>)}
+            </select>
+          </label>
         </fieldset>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="submit" disabled={bloqueado} className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50">{salvando ? "Salvando…" : "Salvar edição"}</button>
+          <button type="button" disabled={salvando} onClick={() => setEditando(null)} className="rounded-md border border-input px-4 py-2 text-sm">Cancelar edição</button>
+        </div>
       </form>}
       {erro && <p role="alert" className="mt-3 text-sm text-destructive">{erro}</p>}
       {mensagem && <p role="status" className="mt-3 text-sm text-foreground">{mensagem}</p>}
@@ -118,7 +145,7 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregand
               <td className="px-3 py-2" style={{ paddingLeft: `${partes.length * 14}px` }}>{c.nome}</td>
               <td className="px-3 py-2 text-xs text-muted-foreground">{mae || "Grupo principal"}</td>
               <td className="px-3 py-2"><div className="flex gap-2">
-                <button type="button" disabled={bloqueado} aria-label={`Editar conta ${c.codigo}`} onClick={() => { setEditando(c); setNomeEdicao(c.nome); setErro(""); setMensagem(""); }} className="rounded border border-input px-2 py-1 text-xs disabled:opacity-50">Editar</button>
+                <button type="button" disabled={bloqueado} aria-label={`Editar conta ${c.codigo}`} onClick={() => iniciarEdicao(c)} className="rounded border border-input px-2 py-1 text-xs disabled:opacity-50">Editar</button>
                 <button type="button" disabled={bloqueado || !!motivo} aria-label={`Excluir conta ${c.codigo}`} onClick={() => { setExcluindo(c); setEditando(null); }} className="rounded border border-input px-2 py-1 text-xs text-destructive disabled:opacity-50">Excluir</button>
               </div>{motivo && <p className="mt-1 text-xs font-normal text-muted-foreground">{motivo}</p>}</td>
             </tr>;

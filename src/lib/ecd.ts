@@ -155,11 +155,62 @@ export function adicionarContaPadrao(
     .sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
 }
 
-export function editarContaPadrao(modelo: ContaPadrao[], codigo: string, nome: string): ContaPadrao[] {
-  if (!modelo.some((c) => c.codigo === codigo)) throw new Error("Conta não encontrada. Atualize o modelo.");
+/** Edita nome, código e mãe. Uma mudança estrutural move toda a ramificação. */
+export function editarContaPadrao(
+  modelo: ContaPadrao[], codigo: string, nome: string, novoCodigo = codigo, superior?: string,
+): ContaPadrao[] {
+  const conta = modelo.find((c) => c.codigo === codigo);
+  if (!conta) throw new Error("Conta não encontrada. Atualize o modelo.");
   const novoNome = nome.trim();
   if (!novoNome || novoNome.length > 200) throw new Error("Informe um nome de 1 a 200 caracteres.");
-  return modelo.map((c) => c.codigo === codigo ? { ...c, nome: novoNome } : c);
+  const codigoFinal = novoCodigo.trim();
+  const superiorAtual = codigo.includes(".") ? codigo.slice(0, codigo.lastIndexOf(".")) : "";
+  const superiorFinal = superior === undefined ? superiorAtual : superior.trim();
+  if (!/^[1-9]\d*(\.[1-9]\d*)*$/.test(codigoFinal)) {
+    throw new Error("Use um código numérico separado por pontos, sem zeros à esquerda.");
+  }
+  if (codigo === "1" || codigo === "2") {
+    if (codigoFinal !== codigo || superiorFinal !== "") {
+      throw new Error("Os códigos e as contas-mãe dos grupos principais são mantidos.");
+    }
+  } else {
+    if (!superiorFinal) throw new Error("Selecione uma conta-mãe existente.");
+    if (superiorFinal === codigo || superiorFinal.startsWith(`${codigo}.`) || codigoFinal.startsWith(`${codigo}.`)) {
+      throw new Error("A conta não pode ser movida para dentro da própria ramificação.");
+    }
+    const mae = modelo.find((c) => c.codigo === superiorFinal);
+    if (!mae) throw new Error("Selecione uma conta-mãe existente.");
+    if (mae.grupo !== conta.grupo) throw new Error("A conta-mãe deve pertencer ao mesmo grupo do balanço.");
+    const partes = codigoFinal.split(".");
+    partes.pop();
+    if (partes.join(".") !== superiorFinal) {
+      throw new Error(`O código deve ser uma conta filha de ${superiorFinal}, como ${superiorFinal}.10.`);
+    }
+  }
+  if (modelo.some((c) => c.codigo === codigoFinal && c.codigo !== codigo)) {
+    throw new Error("Este código já existe no modelo.");
+  }
+  return modelo.map((c) => {
+    if (c.codigo !== codigo && !c.codigo.startsWith(`${codigo}.`)) return c;
+    return {
+      ...c,
+      codigo: codigoFinal + c.codigo.slice(codigo.length),
+      nome: c.codigo === codigo ? novoNome : c.nome,
+    };
+  }).sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
+}
+
+/** Acompanha a mudança de código da conta e de todas as suas filhas no De-Para. */
+export function remapearDePara(
+  dePara: Record<string, string>, codigo: string, novoCodigo: string,
+): Record<string, string> {
+  if (codigo === novoCodigo) return dePara;
+  return Object.fromEntries(Object.entries(dePara).map(([origem, destino]) => [
+    origem,
+    destino === codigo || destino.startsWith(`${codigo}.`)
+      ? novoCodigo + destino.slice(codigo.length)
+      : destino,
+  ]));
 }
 
 export function excluirContaPadrao(modelo: ContaPadrao[], codigo: string): ContaPadrao[] {

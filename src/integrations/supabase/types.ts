@@ -19,6 +19,7 @@ export type Database = {
           codigo: string
           excluida: boolean
           nome: string | null
+          novo_codigo: string | null
           user_id: string
         }
         ComputedFields: never
@@ -26,12 +27,14 @@ export type Database = {
           codigo: string
           excluida?: boolean
           nome?: string | null
+          novo_codigo?: string | null
           user_id: string
         }
         Update: {
           codigo?: string
           excluida?: boolean
           nome?: string | null
+          novo_codigo?: string | null
           user_id?: string
         }
         Relationships: []
@@ -61,6 +64,7 @@ export type Database = {
           codigo_superior: string
           grupo: string
           nome: string
+          novo_codigo: string | null
           user_id: string
         }
         ComputedFields: never
@@ -69,6 +73,7 @@ export type Database = {
           codigo_superior: string
           grupo: string
           nome: string
+          novo_codigo?: string | null
           user_id: string
         }
         Update: {
@@ -76,6 +81,7 @@ export type Database = {
           codigo_superior?: string
           grupo?: string
           nome?: string
+          novo_codigo?: string | null
           user_id?: string
         }
         Relationships: []
