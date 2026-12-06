@@ -14,6 +14,28 @@ export type Database = {
   }
   public: {
     Tables: {
+      balanco_ajustes_usuario: {
+        Row: {
+          codigo: string
+          excluida: boolean
+          nome: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: string
+          excluida?: boolean
+          nome?: string | null
+          user_id: string
+        }
+        Update: {
+          codigo?: string
+          excluida?: boolean
+          nome?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       balanco_contas_base: {
         Row: {
           codigo: string

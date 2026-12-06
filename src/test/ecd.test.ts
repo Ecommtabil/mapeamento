@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adicionarContaPadrao, consolidar, conflitosHierarquia, EXEMPLO_ECD, MODELO_PADRAO, parseEcd } from "../lib/ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, deParaDoModelo, consolidar, conflitosHierarquia, EXEMPLO_ECD, MODELO_PADRAO, parseEcd } from "../lib/ecd";
 
 describe("ECD", () => {
   const ecd = parseEcd(EXEMPLO_ECD);
@@ -61,6 +61,37 @@ describe("ECD", () => {
 });
 
 describe("Modelo de balanço ajustável", () => {
+  it("edita o nome de uma conta inicial preservando código, grupo e saldos", () => {
+    const modelo = editarContaPadrao(MODELO_PADRAO, "1.1.1", "Disponível");
+    expect(modelo.find((c) => c.codigo === "1.1.1")).toEqual({ codigo: "1.1.1", nome: "Disponível", grupo: "A" });
+    expect(MODELO_PADRAO.find((c) => c.codigo === "1.1.1")?.nome).toBe("Caixa e Equivalentes de Caixa");
+    expect(consolidar(parseEcd(EXEMPLO_ECD).linhas, { "1.1.1": "1.1.1" }, "vlFin", modelo)["1.1.1"]).toBe(200000);
+  });
+  it("recusa edição sem nome e de conta inexistente", () => {
+    expect(() => editarContaPadrao(MODELO_PADRAO, "1.1", " ")).toThrow("nome");
+    expect(() => editarContaPadrao(MODELO_PADRAO, "1.9", "Conta")).toThrow("não encontrada");
+  });
+  it("exclui conta inicial sem filhas apenas do modelo fornecido", () => {
+    const modelo = excluirContaPadrao(MODELO_PADRAO, "1.1.9");
+    expect(modelo.some((c) => c.codigo === "1.1.9")).toBe(false);
+    expect(MODELO_PADRAO.some((c) => c.codigo === "1.1.9")).toBe(true);
+  });
+  it("protege grupos principais e contas com filhas contra exclusão", () => {
+    expect(() => excluirContaPadrao(MODELO_PADRAO, "1")).toThrow("grupos principais");
+    expect(() => excluirContaPadrao(MODELO_PADRAO, "2")).toThrow("grupos principais");
+    expect(() => excluirContaPadrao(MODELO_PADRAO, "1.1")).toThrow("contas filhas");
+    const modelo = adicionarContaPadrao(MODELO_PADRAO, "1.1.1", "1.1.1.1", "Caixa filial");
+    expect(() => excluirContaPadrao(modelo, "1.1.1")).toThrow("contas filhas");
+  });
+  it("retira destinos excluídos do de-para e preserva o restante no grupo mapeado", () => {
+    const modelo = excluirContaPadrao(MODELO_PADRAO, "1.1.1");
+    const mapa = { "1": "1", "1.1": "1.1", "1.1.1": "1.1.1" };
+    expect(deParaDoModelo(mapa, modelo)).toEqual({ "1": "1", "1.1": "1.1" });
+    const saldo = consolidar(parseEcd(EXEMPLO_ECD).linhas, mapa, "vlFin", modelo);
+    expect(saldo["1"]).toBe(1000000);
+    expect(saldo["1.1"]).toBe(600000);
+    expect(saldo["1.1.1"]).toBeUndefined();
+  });
   it("adiciona uma conta sob a mãe escolhida sem modificar o plano inicial", () => {
     const modelo = adicionarContaPadrao(MODELO_PADRAO, "1.1.1", "1.1.1.1", "Caixa da filial");
     expect(modelo.find((c) => c.codigo === "1.1.1.1")).toEqual({ codigo: "1.1.1.1", nome: "Caixa da filial", grupo: "A" });

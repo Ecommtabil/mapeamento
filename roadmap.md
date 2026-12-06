@@ -1,6 +1,4 @@
 # Tarefas
-- [x] Permitir adicionar contas ao modelo sob uma conta-mãe.
-- [x] Usar novas contas no De-Para e nos totais hierárquicos.
-- [x] Testar inclusão, validação e consolidação na tela.
-- [x] Salvar um modelo individual por usuário em Lovable Cloud.
-- [x] Disponibilizar entrada na conta e verificar isolamento entre usuários com duas contas temporárias.
+- [x] Salvar edições e exclusões individuais, inclusive das contas iniciais.
+- [x] Incluir ações na tela e proteger hierarquia e de-para.
+- [x] Conferir persistência e saldos nos testes e na tela; verificar acesso individual nas regras e plano público sem alterações.

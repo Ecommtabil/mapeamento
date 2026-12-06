@@ -155,6 +155,25 @@ export function adicionarContaPadrao(
     .sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
 }
 
+export function editarContaPadrao(modelo: ContaPadrao[], codigo: string, nome: string): ContaPadrao[] {
+  if (!modelo.some((c) => c.codigo === codigo)) throw new Error("Conta não encontrada. Atualize o modelo.");
+  const novoNome = nome.trim();
+  if (!novoNome || novoNome.length > 200) throw new Error("Informe um nome de 1 a 200 caracteres.");
+  return modelo.map((c) => c.codigo === codigo ? { ...c, nome: novoNome } : c);
+}
+
+export function excluirContaPadrao(modelo: ContaPadrao[], codigo: string): ContaPadrao[] {
+  if (!modelo.some((c) => c.codigo === codigo)) throw new Error("Conta não encontrada. Atualize o modelo.");
+  if (codigo === "1" || codigo === "2") throw new Error("Os grupos principais não podem ser excluídos.");
+  if (modelo.some((c) => c.codigo.startsWith(`${codigo}.`))) throw new Error("Exclua primeiro as contas filhas desta conta.");
+  return modelo.filter((c) => c.codigo !== codigo);
+}
+
+export function deParaDoModelo(dePara: Record<string, string>, modelo: ContaPadrao[]): Record<string, string> {
+  const codigos = new Set(modelo.map((c) => c.codigo));
+  return Object.fromEntries(Object.entries(dePara).filter(([, codigo]) => codigos.has(codigo)));
+}
+
 /** Ancestral mapeado mais próximo, seguindo COD_AGL_SUP, não o formato do código. */
 function ancestraisMapeados(linhas: LinhaBalanco[], dePara: Record<string, string>): Map<string, string> {
   const porId = new Map(linhas.map((l) => [l.id, l]));
@@ -213,10 +232,11 @@ export function consolidar(
   modelo: ContaPadrao[] = MODELO_PADRAO,
 ): Record<string, number> {
   const res: Record<string, number> = {};
-  const contribuicoes = contribuicoesHierarquicas(linhas, dePara, campo);
+  const ativo = deParaDoModelo(dePara, modelo);
+  const contribuicoes = contribuicoesHierarquicas(linhas, ativo, campo);
   for (const c of modelo) res[c.codigo] = 0;
   for (const l of linhas) {
-    const destino = dePara[l.id];
+    const destino = ativo[l.id];
     if (!destino) continue;
     const v = contribuicoes[l.id] ?? 0;
     for (const c of modelo) {

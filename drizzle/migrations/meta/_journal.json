@@ -8,6 +8,13 @@
       "when": 1796576164553,
       "tag": "0000_modelos_balanco_individuais",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796577070447,
+      "tag": "0001_ajustes_individuais_modelo",
+      "breakpoints": true
     }
   ]
 }

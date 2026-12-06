@@ -5,9 +5,10 @@ import { useConta } from "../components/conta-provider";
 import { AcessoConta } from "../components/acesso-conta";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { obterModelo, incluirContaModelo } from "../lib/modelo.functions";
+import { obterModelo, incluirContaModelo, editarContaModelo, excluirContaModelo } from "../lib/modelo.functions";
 import {
   consolidar,
+  deParaDoModelo,
   conflitosHierarquia,
   EXEMPLO_ECD,
   MODELO_PADRAO,
@@ -51,6 +52,8 @@ function Index() {
   const queryClient = useQueryClient();
   const lerModelo = useServerFn(obterModelo);
   const salvarConta = useServerFn(incluirContaModelo);
+  const editarConta = useServerFn(editarContaModelo);
+  const excluirConta = useServerFn(excluirContaModelo);
   const modeloQuery = useQuery({ queryKey: ["modelo-balanco", user?.id], queryFn: () => lerModelo(), enabled: !!user, retry: 1 });
   const modelo = modeloQuery.data ?? MODELO_PADRAO;
   const contaMutation = useMutation({
@@ -66,6 +69,21 @@ function Index() {
   const [filtro, setFiltro] = useState<"todas" | "pendentes" | "analiticas">("todas");
   const [erro, setErro] = useState("");
   const [mostrarModelo, setMostrarModelo] = useState(!!user);
+  const atualizarModelo = async (atualizado: ContaPadrao[]) => {
+    queryClient.setQueryData(["modelo-balanco", user?.id], atualizado);
+    await queryClient.invalidateQueries({ queryKey: ["modelo-balanco", user?.id] });
+  };
+  const editarMutation = useMutation({ mutationFn: editarConta, onSuccess: atualizarModelo });
+  const excluirMutation = useMutation({ mutationFn: excluirConta, onSuccess: async (atualizado, variaveis) => {
+    setDePara((anterior) => Object.fromEntries(Object.entries(anterior).filter(([, codigo]) => codigo !== variaveis.data.codigo)));
+    await atualizarModelo(atualizado);
+  } });
+  const deParaAtivo = useMemo(() => deParaDoModelo(dePara, modelo), [dePara, modelo]);
+  const usos = useMemo(() => {
+    const contagem: Record<string, number> = {};
+    for (const codigo of Object.values(dePara)) contagem[codigo] = (contagem[codigo] ?? 0) + 1;
+    return contagem;
+  }, [dePara]);
 
   useEffect(() => {
     try {
@@ -96,19 +114,19 @@ function Index() {
   }
 
   const linhas = ecd?.linhas ?? [];
-  const dup = useMemo(() => conflitosHierarquia(linhas, dePara), [linhas, dePara]);
-  const saldo = useMemo(() => consolidar(linhas, dePara, "vlFin", modelo), [linhas, dePara, modelo]);
+  const dup = useMemo(() => conflitosHierarquia(linhas, deParaAtivo), [linhas, deParaAtivo]);
+  const saldo = useMemo(() => consolidar(linhas, deParaAtivo, "vlFin", modelo), [linhas, deParaAtivo, modelo]);
   const analiticas = linhas.filter((l) => l.tipo === "D");
-  const mapeadasAnal = analiticas.filter((l) => dePara[l.id]).length;
+  const mapeadasAnal = analiticas.filter((l) => deParaAtivo[l.id]).length;
 
   const visiveis = linhas.filter((l) =>
-    filtro === "todas" ? true : filtro === "analiticas" ? l.tipo === "D" : l.tipo === "D" && !dePara[l.id],
+    filtro === "todas" ? true : filtro === "analiticas" ? l.tipo === "D" : l.tipo === "D" && !deParaAtivo[l.id],
   );
 
   function sugerir() {
     const novo = { ...dePara };
     for (const l of analiticas) {
-      if (novo[l.id]) continue;
+      if (deParaAtivo[l.id]) continue;
       const d = l.descricao.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       const regra: [RegExp, string][] = [
         [/caixa|banco|disponi/, "1.1.1"],
@@ -130,7 +148,7 @@ function Index() {
         [/lucro|prejuiz/, "2.3.3"],
       ];
       const achou = regra.find(([re]) => re.test(d));
-      if (achou) novo[l.id] = achou[1];
+      if (achou && modelo.some((c) => c.codigo === achou[1])) novo[l.id] = achou[1];
     }
     setDePara(novo);
   }
@@ -177,7 +195,7 @@ function Index() {
 
       <main className="mx-auto max-w-7xl px-6 py-6">
         {recuperando && <AcessoConta />}
-        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
+        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
         {erro && <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{erro}</div>}
 
         {!ecd ? (
@@ -312,9 +330,11 @@ function LinhaDePara({ l, modelo, valor, dup, onChange }: { l: LinhaBalanco; mod
         <select aria-label={`Conta padrão para ${l.id}`} value={valor} onChange={(e) => onChange(e.target.value)}
           className={`w-full min-w-56 rounded-md border bg-background px-2 py-1 text-sm ${valor ? "border-primary" : l.tipo === "D" ? "border-destructive/50" : "border-input"}`}>
           <option value="">— não mapeada —</option>
+          {valor && !opcoes.some((c) => c.codigo === valor) && <option value={valor}>{valor} — conta indisponível; revise o destino</option>}
           {opcoes.map((c) => <option key={c.codigo} value={c.codigo}>{c.codigo} {c.nome}</option>)}
         </select>
         {dup && <div className="text-xs text-destructive">Revisar: destino fora da hierarquia da conta-mãe mapeada</div>}
+        {valor && !opcoes.some((c) => c.codigo === valor) && <div className="text-xs text-destructive">Conta fora do modelo atual. Selecione um novo destino.</div>}
       </td>
     </tr>
   );
