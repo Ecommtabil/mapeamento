@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import {
   consolidar,
-  duplicidades,
+  conflitosHierarquia,
   EXEMPLO_ECD,
   MODELO_PADRAO,
   parseEcd,
@@ -70,7 +70,7 @@ function Index() {
   }
 
   const linhas = ecd?.linhas ?? [];
-  const dup = useMemo(() => duplicidades(linhas, dePara), [linhas, dePara]);
+  const dup = useMemo(() => conflitosHierarquia(linhas, dePara), [linhas, dePara]);
   const saldo = useMemo(() => consolidar(linhas, dePara), [linhas, dePara]);
   const analiticas = linhas.filter((l) => l.tipo === "D");
   const mapeadasAnal = analiticas.filter((l) => dePara[l.id]).length;
@@ -164,7 +164,7 @@ function Index() {
             <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Info titulo="Empresa" valor={ecd.empresa || "—"} sub={ecd.cnpj} />
               <Info titulo="Período" valor={`${data(ecd.dtIni)} a ${data(ecd.dtFin)}`} sub={`${linhas.length} linhas no balanço`} />
-              <Info titulo="Analíticas mapeadas" valor={`${mapeadasAnal} de ${analiticas.length}`} sub={dup.size ? `${dup.size} em duplicidade` : "sem duplicidades"} />
+              <Info titulo="Analíticas mapeadas" valor={`${mapeadasAnal} de ${analiticas.length}`} sub={dup.size ? `${dup.size} fora da hierarquia — revisar` : "Hierarquia respeitada"} />
               <Info titulo="Ativo × Passivo (padrão)" valor={`${fmt(totAtivo)} / ${fmt(totPassivo)}`} sub={Math.abs(totAtivo - totPassivo) < 0.005 ? "Fechado ✓" : `Diferença ${fmt(totAtivo - totPassivo)}`} />
             </section>
 
@@ -203,7 +203,7 @@ function Index() {
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">Dica: mapeie as analíticas. Se mapear uma sintética, não mapeie as filhas dela — o sistema avisa quando houver duplicidade.</p>
+                <p className="mt-2 text-xs text-muted-foreground">Mapeie grupos, subgrupos e contas respeitando a hierarquia: Ativo → Ativo Circulante → Caixa e Equivalentes. Os saldos das filhas detalham o saldo da mãe, sem somar duas vezes. A parte ainda não detalhada permanece na conta-mãe.</p>
               </>
             )}
 
@@ -228,6 +228,7 @@ function Index() {
 
             {aba === "padrao" && (
               <div className="overflow-x-auto rounded-lg border border-border bg-card">
+                <p className="px-3 py-3 text-xs text-muted-foreground">Saldos consolidados pela hierarquia, sem duplicação. Cada conta-mãe inclui suas filhas e o saldo ainda não detalhado. Destinos fora da hierarquia são sinalizados no De-Para para revisão.</p>
                 <table className="w-full text-sm">
                   <thead className="bg-muted text-left text-xs uppercase text-muted-foreground">
                     <tr><th className="px-3 py-2">Código</th><th className="px-3 py-2">Conta padrão</th><th className="px-3 py-2 text-right">Saldo final</th><th className="px-3 py-2">Contas ECD de origem</th></tr>
@@ -284,7 +285,7 @@ function LinhaDePara({ l, valor, dup, onChange }: { l: LinhaBalanco; valor: stri
           <option value="">— não mapeada —</option>
           {opcoes.map((c) => <option key={c.codigo} value={c.codigo}>{c.codigo} {c.nome}</option>)}
         </select>
-        {dup && <div className="text-xs text-destructive">Duplicidade: conta-mãe já mapeada</div>}
+        {dup && <div className="text-xs text-destructive">Revisar: destino fora da hierarquia da conta-mãe mapeada</div>}
       </td>
     </tr>
   );

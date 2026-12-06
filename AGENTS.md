@@ -30,3 +30,4 @@ use the editor.
 <!-- LOVABLE:END -->
 
 - ECD parsing lives in src/lib/ecd.ts (pure, tested in src/test/ecd.test.ts); mappings stored in localStorage for now — move to Lovable Cloud if multi-user persistence is needed.
+- Consolidation uses COD_AGL_SUP ancestry: subtract nearest mapped descendant balances from each mapped parent before rolling contributions up the target chart, preserving partial mappings and preventing double counting. Warn only for target ancestry conflicts, not mapped parent/child pairs.

@@ -134,38 +134,69 @@ export const MODELO_PADRAO: ContaPadrao[] = [
   { codigo: "2.3.3", nome: "Lucros ou Prejuízos Acumulados", grupo: "P" },
 ];
 
-/** Linhas mapeadas cujo ancestral também está mapeado (somariam em dobro). */
-export function duplicidades(linhas: LinhaBalanco[], dePara: Record<string, string>): Set<string> {
+/** Ancestral mapeado mais próximo, seguindo COD_AGL_SUP, não o formato do código. */
+function ancestraisMapeados(linhas: LinhaBalanco[], dePara: Record<string, string>): Map<string, string> {
   const porId = new Map(linhas.map((l) => [l.id, l]));
-  const dup = new Set<string>();
+  const ancestrais = new Map<string, string>();
   for (const l of linhas) {
     if (!dePara[l.id]) continue;
     let sup = porId.get(l.codSup);
-    const vistos = new Set<string>();
+    const vistos = new Set<string>([l.id]);
     while (sup && !vistos.has(sup.id)) {
       vistos.add(sup.id);
       if (dePara[sup.id]) {
-        dup.add(l.id);
+        ancestrais.set(l.id, sup.id);
         break;
       }
       sup = porId.get(sup.codSup);
     }
   }
-  return dup;
+  return ancestrais;
 }
 
-/** Saldo final por conta padrão, somando filhas nas contas-mãe do modelo. */
+/** Só avisa quando o destino da filha sai da hierarquia do destino da mãe. */
+export function conflitosHierarquia(linhas: LinhaBalanco[], dePara: Record<string, string>): Set<string> {
+  const conflitos = new Set<string>();
+  for (const [filha, mae] of ancestraisMapeados(linhas, dePara)) {
+    const destino = dePara[filha];
+    const superior = dePara[mae];
+    if (destino && superior && destino !== superior && !destino.startsWith(superior + ".")) conflitos.add(filha);
+  }
+  return conflitos;
+}
+
+/** Saldo próprio: saldo da ECD menos descendentes mapeados mais próximos.
+ * O restante permanece na mãe mesmo quando só parte das filhas foi mapeada.
+ */
+export function contribuicoesHierarquicas(
+  linhas: LinhaBalanco[],
+  dePara: Record<string, string>,
+  campo: "vlFin" | "vlIni" = "vlFin",
+): Record<string, number> {
+  const valores: Record<string, number> = {};
+  const natural = (l: LinhaBalanco) => valorNatural(l.grupoBal, l[campo], campo === "vlFin" ? l.dcFin : l.dcIni);
+  for (const l of linhas) if (dePara[l.id]) valores[l.id] = natural(l);
+  const ancestrais = ancestraisMapeados(linhas, dePara);
+  for (const l of linhas) {
+    const mae = ancestrais.get(l.id);
+    if (mae) valores[mae] = (valores[mae] ?? 0) - natural(l);
+  }
+  return valores;
+}
+
+/** Consolida saldos próprios e propaga uma única vez às contas-mãe do modelo. */
 export function consolidar(
   linhas: LinhaBalanco[],
   dePara: Record<string, string>,
   campo: "vlFin" | "vlIni" = "vlFin",
 ): Record<string, number> {
   const res: Record<string, number> = {};
+  const contribuicoes = contribuicoesHierarquicas(linhas, dePara, campo);
   for (const c of MODELO_PADRAO) res[c.codigo] = 0;
   for (const l of linhas) {
     const destino = dePara[l.id];
     if (!destino) continue;
-    const v = valorNatural(l.grupoBal, l[campo], campo === "vlFin" ? l.dcFin : l.dcIni);
+    const v = contribuicoes[l.id] ?? 0;
     for (const c of MODELO_PADRAO) {
       if (destino === c.codigo || destino.startsWith(c.codigo + ".")) {
         res[c.codigo] = (res[c.codigo] ?? 0) + v;
