@@ -127,15 +127,18 @@ export function ModeloBalanco({ modelo, onAdd, onInsert, niveis, niveisEcd, onNi
       <h2 id="modelo-titulo" className="text-lg font-semibold">Modelo de balanço</h2>
       <p className="mt-1 text-sm text-muted-foreground">Adicione, edite ou exclua contas no seu modelo individual, inclusive as contas do plano inicial. Altere nome, código e conta-mãe; as mudanças aparecem no De-Para e no balanço padronizado, sem afetar outros usuários.</p>
       <AcessoConta />
-      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted p-3">
-        <span className="text-sm font-medium" id="niveis-titulo">Níveis de hierarquia do modelo</span>
-        <div role="radiogroup" aria-labelledby="niveis-titulo" className="flex gap-1">
+      <fieldset className="mt-4 rounded-md border border-border bg-muted p-3">
+        <legend className="px-1 text-sm font-medium" id="niveis-titulo">Qual balanço você quer usar?</legend>
+        <div role="radiogroup" aria-labelledby="niveis-titulo" className="grid gap-2 sm:grid-cols-3">
           {NIVEIS_MODELO.map((n) => <button key={n} type="button" role="radio" aria-checked={niveis === n} disabled={bloqueado} onClick={() => void trocarNiveis(n)}
-            className={`rounded-md border px-3 py-1 text-sm disabled:opacity-50 ${niveis === n ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background"}`}>{n} níveis</button>)}
+            className={`rounded-md border p-3 text-left text-sm disabled:opacity-50 ${niveis === n ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background"}`}>
+            <span className="block font-semibold">Balanço com {n} níveis</span>
+            <span className="block text-xs opacity-80">{["1", "1.1", "1.1.1", "1.1.1.1", "1.1.1.1.1"].slice(0, n).join(" → ")}</span>
+            <span className="block text-xs opacity-80">{n === 3 ? "Grupos, subgrupos e contas principais" : n === 4 ? "Detalha cada conta (ex.: Caixa, Bancos)" : "Detalhe analítico completo (ex.: Banco Conta Principal)"}</span>
+          </button>)}
         </div>
-        <span className="text-xs text-muted-foreground">Ex.: {["1", "1.1", "1.1.1", "1.1.1.1", "1.1.1.1.1"].slice(0, niveis).join(" → ")}
-          {niveisEcd > 0 && ` · A ECD carregada tem ${niveisEcd} níveis${niveisEcd !== niveis && niveisEcd >= 3 && niveisEcd <= 5 ? ` — considere usar ${niveisEcd}` : ""}.`}</span>
-      </div>
+        <p className="mt-2 text-xs text-muted-foreground">O modelo escolhido já vem pronto no padrão contábil e pode ser editado. {niveisEcd > 0 && `A ECD carregada tem ${niveisEcd} níveis${niveisEcd !== niveis && niveisEcd >= 3 && niveisEcd <= 5 ? ` — considere o balanço com ${niveisEcd}` : ""}.`}</p>
+      </fieldset>
       {carregando && <p role="status" className="mt-3 text-sm">Carregando seu modelo…</p>}
       {falha && <div role="alert" className="mt-3 text-sm text-destructive">Não foi possível carregar seu modelo. <button type="button" onClick={tentarNovamente} className="underline">Tentar novamente</button></div>}
       <form onSubmit={(e) => void incluir(e)}>
