@@ -15,6 +15,6 @@ export function useModeloDfc() {
     mutationFn: (d: ModeloDfcSalvo) => salvar({ data: d }),
     onSuccess: (r) => { qc.setQueryData(chave, r); },
   });
-  const atual: ModeloDfcSalvo = query.data ?? { modeloBase: "indireto", contas: MODELOS_DFC.indireto.contas };
+  const atual: ModeloDfcSalvo = query.data ?? { modeloBase: "direto", contas: MODELOS_DFC.direto.contas };
   return { ...atual, carregando: !!user && query.isPending, falha: !!user && query.isError, salvar: mutation.mutateAsync, logado: !!user };
 }

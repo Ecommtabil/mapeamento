@@ -49,7 +49,7 @@ export function ModeloDfc({ usos }: { usos: Record<string, number> }) {
       {carregando && <p role="status" className="mt-3 text-sm">Carregando seu modelo de DFC…</p>}
       {falha && <p role="alert" className="mt-3 text-sm text-destructive">Não foi possível carregar seu modelo de DFC.</p>}
       <fieldset className="mt-4 rounded-md border border-border bg-muted p-3">
-        <legend className="px-1 text-sm font-medium" id="dfc-base-titulo">Qual DFC você quer usar?</legend>
+        <legend className="px-1 text-sm font-medium" id="dfc-base-titulo">Modelo utilizado (método direto)</legend>
         <div role="radiogroup" aria-labelledby="dfc-base-titulo" className="grid gap-2 sm:grid-cols-2">
           {(Object.keys(MODELOS_DFC) as ModeloDfcBase[]).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={modeloBase === k} disabled={bloqueado} onClick={() => { if (k !== modeloBase) setTrocando(k); }}

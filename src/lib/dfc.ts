@@ -15,7 +15,7 @@ export interface LinhaDfc {
 /** "A" = recebe De-Para; "P" = subtotal da seção (soma desde o último subtotal/total); "S" = total (soma tudo acima). */
 export type TipoDfc = "S" | "P" | "A";
 export interface ContaDfc { id: string; nome: string; tipo: TipoDfc }
-export type ModeloDfcBase = "indireto" | "direto";
+export type ModeloDfcBase = "direto";
 
 /**
  * A ECD não traz a DFC em registro estruturado (vai em J800/RTF). Aceita:
@@ -55,34 +55,6 @@ export function parseDfc(texto: string): LinhaDfc[] {
 const m = (p: string, itens: [string, TipoDfc][]): ContaDfc[] => itens.map(([nome, tipo], i) => ({ id: `${p}${i + 1}`, nome, tipo }));
 
 export const MODELOS_DFC: Record<ModeloDfcBase, { titulo: string; descricao: string; contas: ContaDfc[] }> = {
-  indireto: {
-    titulo: "DFC Método Indireto",
-    descricao: "Parte do lucro líquido e ajusta itens sem efeito caixa e variações de capital de giro.",
-    contas: m("i", [
-      ["Lucro (Prejuízo) Líquido do Exercício", "A"],
-      ["(+) Depreciação e Amortização", "A"],
-      ["(+/-) Outros Ajustes sem Efeito Caixa", "A"],
-      ["(+/-) Variação de Clientes", "A"],
-      ["(+/-) Variação de Estoques", "A"],
-      ["(+/-) Variação de Outros Ativos Operacionais", "A"],
-      ["(+/-) Variação de Fornecedores", "A"],
-      ["(+/-) Variação de Obrigações Fiscais e Trabalhistas", "A"],
-      ["(+/-) Variação de Outros Passivos Operacionais", "A"],
-      ["= Caixa Líquido das Atividades Operacionais", "P"],
-      ["(-) Aquisição de Imobilizado e Intangível", "A"],
-      ["(+) Venda de Ativo Imobilizado", "A"],
-      ["(+/-) Investimentos", "A"],
-      ["= Caixa Líquido das Atividades de Investimento", "P"],
-      ["(+) Captação de Empréstimos e Financiamentos", "A"],
-      ["(-) Pagamento de Empréstimos e Financiamentos", "A"],
-      ["(+) Integralização de Capital", "A"],
-      ["(-) Dividendos e Juros sobre Capital Próprio Pagos", "A"],
-      ["= Caixa Líquido das Atividades de Financiamento", "P"],
-      ["= Aumento (Redução) Líquido de Caixa", "S"],
-      ["Caixa e Equivalentes no Início do Período", "A"],
-      ["= Caixa e Equivalentes no Fim do Período", "S"],
-    ]),
-  },
   direto: {
     titulo: "DFC Método Direto",
     descricao: "Mostra recebimentos e pagamentos de caixa por natureza.",
@@ -164,10 +136,10 @@ export function calcularDfc(modelo: ContaDfc[], linhas: LinhaDfc[], dePara: Reco
 }
 
 export const EXEMPLO_DFC = `codigo;descricao;valor
-1;Lucro liquido do exercicio;250000,00
-2;Depreciacao;60000,00
-3;Aumento de clientes;(80000,00)
-4;Aumento de fornecedores;30000,00
+1;Recebimentos de clientes;900000,00
+2;Pagamentos a fornecedores;(500000,00)
+3;Pagamentos a empregados;(140000,00)
+4;Impostos pagos;(0,00)
 5;Compra de imobilizado;(150000,00)
 6;Emprestimos captados;100000,00
 7;Dividendos pagos;(50000,00)

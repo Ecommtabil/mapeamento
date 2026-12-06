@@ -16,15 +16,16 @@ export const obterModeloDfc = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<ModeloDfcSalvo> => {
     const { data, error } = await context.supabase.from("dfc_modelos_usuario").select("modelo_base,contas").maybeSingle();
     if (error) throw new Error("Não foi possível carregar seu modelo de DFC.");
-    if (!data) return { modeloBase: "indireto", contas: MODELOS_DFC.indireto.contas };
-    const base: ModeloDfcBase = data.modelo_base === "direto" ? "direto" : "indireto";
+    if (!data) return { modeloBase: "direto", contas: MODELOS_DFC.direto.contas };
+    if (data.modelo_base !== "direto") return { modeloBase: "direto", contas: MODELOS_DFC.direto.contas };
+    const base: ModeloDfcBase = "direto";
     const contas = contasSchema.safeParse(data.contas);
     return { modeloBase: base, contas: contas.success ? contas.data : MODELOS_DFC[base].contas };
   });
 
 export const salvarModeloDfc = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ modeloBase: z.enum(["indireto", "direto"]), contas: contasSchema }))
+  .inputValidator(z.object({ modeloBase: z.enum(["direto"]), contas: contasSchema }))
   .handler(async ({ data, context }): Promise<ModeloDfcSalvo> => {
     const { error } = await context.supabase.from("dfc_modelos_usuario").upsert({
       user_id: context.userId, modelo_base: data.modeloBase, contas: data.contas, updated_at: new Date().toISOString(),
