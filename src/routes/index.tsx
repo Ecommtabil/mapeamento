@@ -80,7 +80,7 @@ function Index() {
   const [aba, setAba] = useState<"depara" | "literal" | "padrao">("literal");
   const [filtro, setFiltro] = useState<"todas" | "pendentes" | "analiticas">("todas");
   const [erro, setErro] = useState("");
-  const [mostrarModelo, setMostrarModelo] = useState(!!user);
+  const [menu, setMenu] = useState<"modelos" | "mapeamento">("mapeamento");
   const atualizarModelo = async (atualizado: ContaPadrao[]) => {
     queryClient.setQueryData(["modelo-balanco", user?.id], atualizado);
     await queryClient.invalidateQueries({ queryKey: ["modelo-balanco", user?.id] });
@@ -205,8 +205,13 @@ function Index() {
             <h1 className="text-xl font-semibold tracking-tight">De-Para ECD</h1>
             <p className="text-sm text-muted-foreground">Balanço Patrimonial (J100) → Modelo padronizado</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={() => setMostrarModelo((v) => !v)} aria-expanded={mostrarModelo} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">Modelo de balanço</button>
+          <nav aria-label="Menu principal" className="flex gap-1 rounded-lg border border-border bg-muted p-1">
+            {([["modelos", "Modelos"], ["mapeamento", "Mapeamento"]] as const).map(([k, n]) => (
+              <button key={k} type="button" aria-current={menu === k ? "page" : undefined} onClick={() => setMenu(k)}
+                className={`rounded-md px-4 py-2 text-sm font-medium ${menu === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{n}</button>
+            ))}
+          </nav>
+          {menu === "mapeamento" && <div className="flex flex-wrap gap-2">
             <label className="cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
               Importar arquivo ECD (.txt)
               <input type="file" accept=".txt" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onArquivo(f); }} />
@@ -214,16 +219,16 @@ function Index() {
             <button onClick={() => carregar(EXEMPLO_ECD)} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">
               Carregar exemplo
             </button>
-          </div>
+          </div>}
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-6 py-6">
         {recuperando && <AcessoConta />}
-        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} niveis={niveis} niveisEcd={niveisEcd(ecd?.linhas ?? [])} onNiveis={(n, removerExcedentes) => niveisMutation.mutateAsync({ data: { niveis: n, removerExcedentes } })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
+        {menu === "modelos" && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} niveis={niveis} niveisEcd={niveisEcd(ecd?.linhas ?? [])} onNiveis={(n, removerExcedentes) => niveisMutation.mutateAsync({ data: { niveis: n, removerExcedentes } })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
         {erro && <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{erro}</div>}
 
-        {!ecd ? (
+        {menu === "mapeamento" && (!ecd ? (
           <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
             <h2 className="text-lg font-semibold">Importe o arquivo da ECD</h2>
             <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">
@@ -323,7 +328,7 @@ function Index() {
               </div>
             )}
           </>
-        )}
+        ))}
       </main>
     </div>
   );
