@@ -92,6 +92,17 @@ export type Database = {
     }
     Functions: {
       aplicar_ajustes_balanco: { Args: { etapas: Json }; Returns: undefined }
+      inserir_conta_balanco_posicao: {
+        Args: {
+          etapas: Json
+          p_codigo: string
+          p_grupo: string
+          p_identidade: string
+          p_nome: string
+          p_superior: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

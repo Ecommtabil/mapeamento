@@ -213,6 +213,42 @@ export function remapearDePara(
   ]));
 }
 
+/** Irmãs que descem uma posição ao inserir em `codigo`: a sequência contínua a partir dele. */
+export function contasDeslocadas(modelo: ContaPadrao[], codigo: string): string[] {
+  const i = codigo.lastIndexOf(".");
+  if (i < 0) return [];
+  const mae = codigo.slice(0, i);
+  const n = Number(codigo.slice(i + 1));
+  const codigos = new Set(modelo.map((c) => c.codigo));
+  const lista: string[] = [];
+  for (let k = n; codigos.has(`${mae}.${k}`); k += 1) lista.push(`${mae}.${k}`);
+  return lista;
+}
+
+/** Próximo código da sequência (1.1.2 → 1.1.3). */
+export const codigoSeguinte = (codigo: string) => {
+  const i = codigo.lastIndexOf(".");
+  return `${codigo.slice(0, i)}.${Number(codigo.slice(i + 1)) + 1}`;
+};
+
+/** Insere a conta na posição informada, descendo uma posição as irmãs seguintes (com filhas). */
+export function inserirContaNaPosicao(
+  modelo: ContaPadrao[], superior: string, codigo: string, nome: string,
+): ContaPadrao[] {
+  let atual = modelo;
+  for (const c of [...contasDeslocadas(modelo, codigo.trim())].reverse()) {
+    const conta = atual.find((x) => x.codigo === c);
+    if (!conta) continue;
+    atual = editarContaPadrao(atual, c, conta.nome, codigoSeguinte(c), superior);
+  }
+  return adicionarContaPadrao(atual, superior, codigo, nome);
+}
+
+/** De-Para após a inserção: destinos das contas deslocadas descem junto. */
+export function deParaAposInsercao(dePara: Record<string, string>, deslocadas: string[]): Record<string, string> {
+  return [...deslocadas].reverse().reduce((d, c) => remapearDePara(d, c, codigoSeguinte(c)), dePara);
+}
+
 /** Conta irmã imediatamente acima ou abaixo, na mesma conta-mãe. */
 export function irmaVizinha(modelo: ContaPadrao[], codigo: string, direcao: "subir" | "descer"): string | undefined {
   if (!codigo.includes(".")) return undefined;

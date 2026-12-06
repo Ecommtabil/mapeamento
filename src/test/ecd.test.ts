@@ -184,3 +184,28 @@ describe("subir/descer contas", () => {
     expect(trocarTeste({ a: "1.1.2.1", b: "1.1.3" }, "1.1.3", "1.1.2")).toEqual({ a: "1.1.3.1", b: "1.1.2" });
   });
 });
+
+import { inserirContaNaPosicao as inserirTeste, deParaAposInsercao as depTeste } from "../lib/ecd";
+describe("inserir conta na posição", () => {
+  const modelo = [
+    { codigo: "1", nome: "Ativo", grupo: "A" as const },
+    { codigo: "1.1", nome: "AC", grupo: "A" as const },
+    { codigo: "1.1.1", nome: "Disp", grupo: "A" as const },
+    { codigo: "1.1.2", nome: "Clientes", grupo: "A" as const },
+    { codigo: "1.1.2.1", nome: "Duplicatas", grupo: "A" as const },
+    { codigo: "1.1.3", nome: "Estoques", grupo: "A" as const },
+    { codigo: "1.1.9", nome: "Outros", grupo: "A" as const },
+  ];
+  it("insere em 1.1.2 e desce Clientes e a sequência seguinte", () => {
+    const r = inserirTeste(modelo, "1.1", "1.1.2", "Nova");
+    const cod = (n: string) => r.find((c) => c.nome === n)?.codigo;
+    expect(cod("Nova")).toBe("1.1.2");
+    expect(cod("Clientes")).toBe("1.1.3");
+    expect(cod("Duplicatas")).toBe("1.1.3.1");
+    expect(cod("Estoques")).toBe("1.1.4");
+    expect(cod("Outros")).toBe("1.1.9");
+  });
+  it("De-Para desce junto", () => {
+    expect(depTeste({ a: "1.1.2.1", b: "1.1.3" }, ["1.1.2", "1.1.3"])).toEqual({ a: "1.1.3.1", b: "1.1.4" });
+  });
+});

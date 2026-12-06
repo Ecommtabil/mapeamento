@@ -5,13 +5,14 @@ import { useConta } from "../components/conta-provider";
 import { AcessoConta } from "../components/acesso-conta";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { obterModelo, incluirContaModelo, editarContaModelo, excluirContaModelo, moverContaModelo } from "../lib/modelo.functions";
+import { obterModelo, incluirContaModelo, editarContaModelo, excluirContaModelo, moverContaModelo, inserirContaPosicao } from "../lib/modelo.functions";
 import {
   consolidar,
   deParaDoModelo,
   conflitosHierarquia,
   remapearDePara,
   trocarDePara,
+  deParaAposInsercao,
   EXEMPLO_ECD,
   MODELO_PADRAO,
   parseEcd,
@@ -57,6 +58,7 @@ function Index() {
   const editarConta = useServerFn(editarContaModelo);
   const excluirConta = useServerFn(excluirContaModelo);
   const moverConta = useServerFn(moverContaModelo);
+  const inserirConta = useServerFn(inserirContaPosicao);
   const modeloQuery = useQuery({ queryKey: ["modelo-balanco", user?.id], queryFn: () => lerModelo(), enabled: !!user, retry: 1 });
   const modelo = modeloQuery.data ?? MODELO_PADRAO;
   const contaMutation = useMutation({
@@ -84,6 +86,10 @@ function Index() {
   const excluirMutation = useMutation({ mutationFn: excluirConta, onSuccess: async (atualizado, variaveis) => {
     setDePara((anterior) => Object.fromEntries(Object.entries(anterior).filter(([, codigo]) => codigo !== variaveis.data.codigo)));
     await atualizarModelo(atualizado);
+  } });
+  const inserirMutation = useMutation({ mutationFn: inserirConta, onSuccess: async (r) => {
+    setDePara((anterior) => deParaAposInsercao(anterior, r.deslocadas));
+    await atualizarModelo(r.modelo);
   } });
   const moverMutation = useMutation({ mutationFn: moverConta, onSuccess: async (r, variaveis) => {
     setDePara((anterior) => trocarDePara(anterior, variaveis.data.codigo, r.vizinha));
@@ -208,7 +214,7 @@ function Index() {
 
       <main className="mx-auto max-w-7xl px-6 py-6">
         {recuperando && <AcessoConta />}
-        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
+        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
         {erro && <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{erro}</div>}
 
         {!ecd ? (

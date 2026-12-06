@@ -36,6 +36,13 @@
       "when": 1796579433392,
       "tag": "0004_trocar_ordem_contas_modelo",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796579627591,
+      "tag": "0005_inserir_conta_na_posicao",
+      "breakpoints": true
     }
   ]
 }

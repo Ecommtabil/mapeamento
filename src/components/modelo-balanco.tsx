@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, irmaVizinha, type ContaPadrao } from "../lib/ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, irmaVizinha, inserirContaNaPosicao, contasDeslocadas, codigoSeguinte, type ContaPadrao } from "../lib/ecd";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "./ui/alert-dialog";
 import { AcessoConta } from "./acesso-conta";
 import { useConta } from "./conta-provider";
 
-export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, onMove, usos, carregando, falha, tentarNovamente }: {
+export function ModeloBalanco({ modelo, onAdd, onInsert, onEdit, onDelete, onMove, usos, carregando, falha, tentarNovamente }: {
   modelo: ContaPadrao[]; onAdd: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
+  onInsert: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
   onEdit: (conta: { codigo: string; nome: string; novoCodigo: string; superior: string }) => Promise<unknown>;
   onDelete: (codigo: string) => Promise<unknown>;
   onMove: (codigo: string, direcao: "subir" | "descer") => Promise<unknown>; usos: Record<string, number>;
@@ -25,6 +26,8 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, onMove, usos, c
   const [excluindo, setExcluindo] = useState<ContaPadrao | null>(null);
   const bloqueado = !user || carregando || falha || salvando;
   const superiorAtivo = modelo.some((c) => c.codigo === superior) ? superior : "1";
+  const ocupado = modelo.some((c) => c.codigo === codigo.trim()) && codigo.trim().startsWith(`${superiorAtivo}.`);
+  const deslocadas = ocupado ? contasDeslocadas(modelo, codigo.trim()) : [];
 
   function iniciarEdicao(conta: ContaPadrao) {
     setEditando(conta);
@@ -86,9 +89,15 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, onMove, usos, c
     event.preventDefault();
     setSalvando(true);
     try {
-      adicionarContaPadrao(modelo, superiorAtivo, codigo, nome);
-      await onAdd({ superior: superiorAtivo, codigo: codigo.trim(), nome: nome.trim() });
-      setMensagem(`Conta ${codigo.trim()} — ${nome.trim()} salva no seu modelo.`);
+      if (ocupado) {
+        inserirContaNaPosicao(modelo, superiorAtivo, codigo, nome);
+        await onInsert({ superior: superiorAtivo, codigo: codigo.trim(), nome: nome.trim() });
+        setMensagem(`Conta ${codigo.trim()} — ${nome.trim()} inserida. ${deslocadas.length} conta(s) desceram uma posição, com filhas e vínculos do De-Para.`);
+      } else {
+        adicionarContaPadrao(modelo, superiorAtivo, codigo, nome);
+        await onAdd({ superior: superiorAtivo, codigo: codigo.trim(), nome: nome.trim() });
+        setMensagem(`Conta ${codigo.trim()} — ${nome.trim()} salva no seu modelo.`);
+      }
       setCodigo("");
       setNome("");
       setErro("");
@@ -120,8 +129,9 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, onMove, usos, c
         <label className="text-sm font-medium">Nome da nova conta
           <input value={nome} onChange={(e) => setNome(e.target.value)} required maxLength={200} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2" />
         </label>
-        <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">{salvando ? "Salvando conta…" : "Adicionar conta"}</button>
+        <button type="submit" className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">{salvando ? "Salvando conta…" : ocupado ? "Inserir e descer as seguintes" : "Adicionar conta"}</button>
       </fieldset>
+      {ocupado && <p role="status" className="mt-2 text-sm text-muted-foreground">O código {codigo.trim()} já existe. A nova conta ocupará essa posição e {deslocadas.map((c) => `${c} → ${codigoSeguinte(c)}`).join(", ")} descerão, levando as filhas e os vínculos do De-Para.</p>}
       </form>
       {editando && <form onSubmit={(e) => void editar(e)} className="mt-4 rounded-md border border-border bg-muted p-4" aria-label="Editar conta">
         <p className="text-sm font-medium">Editar conta {editando.codigo} — {editando.nome}</p>

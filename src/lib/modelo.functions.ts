@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, moverContaPadrao, type ContaPadrao } from "./ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, moverContaPadrao, inserirContaNaPosicao, contasDeslocadas, codigoSeguinte, type ContaPadrao } from "./ecd";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -137,4 +137,32 @@ export const moverContaModelo = createServerFn({ method: "POST" })
     const { error } = await context.supabase.rpc("aplicar_ajustes_balanco", { etapas });
     if (error) throw new Error("Não foi possível mover a conta. Atualize o modelo e tente novamente.");
     return { modelo: await lerModelo(context.supabase), vizinha };
+  });
+
+export const inserirContaPosicao = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ superior: z.string().min(1), codigo: z.string().trim().min(1).max(100), nome: z.string().trim().min(1).max(200) }))
+  .handler(async ({ data, context }) => {
+    const brutas = await lerContasBrutas(context.supabase);
+    const modelo = ordenar(brutas.map((c) => ({ codigo: c.codigo, nome: c.nome, grupo: c.grupo })));
+    const atualizado = inserirContaNaPosicao(modelo, data.superior, data.codigo, data.nome);
+    const conta = atualizado.find((c) => c.codigo === data.codigo);
+    if (!conta) throw new Error("Conta inválida.");
+    const deslocadas = contasDeslocadas(modelo, data.codigo);
+    const naRamificacao = (c: string, r: string) => c === r || c.startsWith(`${r}.`);
+    const etapas = [...deslocadas].reverse().map((r) => {
+      const novo = codigoSeguinte(r);
+      return brutas.filter((c) => naRamificacao(c.codigo, r)).map((c) => {
+        const cod = novo + c.codigo.slice(r.length);
+        return { codigo: c.codigoOriginal, nome: c.nome, novo_codigo: cod === c.codigoOriginal ? null : cod };
+      });
+    });
+    const usados = new Set(brutas.flatMap((c) => [c.codigo, c.codigoOriginal]));
+    let identidade = data.codigo;
+    for (let n = 900000000; usados.has(identidade) || deslocadas.length > 0 && identidade === data.codigo; n += 1) identidade = `${data.superior}.${n}`;
+    const { error } = await context.supabase.rpc("inserir_conta_balanco_posicao", {
+      etapas, p_identidade: identidade, p_superior: data.superior, p_codigo: conta.codigo, p_nome: conta.nome, p_grupo: conta.grupo,
+    });
+    if (error) throw new Error("Não foi possível inserir a conta nesta posição. Atualize o modelo e tente novamente.");
+    return { modelo: await lerModelo(context.supabase), deslocadas };
   });
