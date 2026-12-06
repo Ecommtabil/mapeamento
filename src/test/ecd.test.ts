@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { consolidar, conflitosHierarquia, EXEMPLO_ECD, parseEcd } from "../lib/ecd";
+import { adicionarContaPadrao, consolidar, conflitosHierarquia, EXEMPLO_ECD, MODELO_PADRAO, parseEcd } from "../lib/ecd";
 
 describe("ECD", () => {
   const ecd = parseEcd(EXEMPLO_ECD);
@@ -57,5 +57,41 @@ describe("ECD", () => {
     const mapa = { "1.1": "1.1", "1.1.1": "1.2.3" };
     expect([...conflitosHierarquia(ecd.linhas, mapa)]).toEqual(["1.1.1"]);
     expect(consolidar(ecd.linhas, mapa)["1"]).toBe(600000);
+  });
+});
+
+describe("Modelo de balanço ajustável", () => {
+  it("adiciona uma conta sob a mãe escolhida sem modificar o plano inicial", () => {
+    const modelo = adicionarContaPadrao(MODELO_PADRAO, "1.1.1", "1.1.1.1", "Caixa da filial");
+    expect(modelo.find((c) => c.codigo === "1.1.1.1")).toEqual({ codigo: "1.1.1.1", nome: "Caixa da filial", grupo: "A" });
+    expect(MODELO_PADRAO.some((c) => c.codigo === "1.1.1.1")).toBe(false);
+  });
+  it("permite adicionar filhas de contas novas herdando o grupo", () => {
+    const modelo = adicionarContaPadrao(MODELO_PADRAO, "2.1", "2.1.10", "Obrigações diversas");
+    const novo = adicionarContaPadrao(modelo, "2.1.10", "2.1.10.1", "Outras obrigações");
+    expect(novo.find((c) => c.codigo === "2.1.10.1")?.grupo).toBe("P");
+  });
+  it("recusa código repetido", () => {
+    expect(() => adicionarContaPadrao(MODELO_PADRAO, "1.1", "1.1.1", "Outra conta")).toThrow("Este código já existe");
+  });
+  it("recusa código fora da hierarquia e conta-mãe inexistente", () => {
+    expect(() => adicionarContaPadrao(MODELO_PADRAO, "1.1", "2.1.10", "Conta")).toThrow("conta filha de 1.1");
+    expect(() => adicionarContaPadrao(MODELO_PADRAO, "1.8", "1.8.1", "Conta")).toThrow("conta-mãe existente");
+  });
+  it("recusa nomes vazios e códigos não numéricos", () => {
+    expect(() => adicionarContaPadrao(MODELO_PADRAO, "1.1", "1.1.10", "  ")).toThrow("nome");
+    expect(() => adicionarContaPadrao(MODELO_PADRAO, "1.1", "1.1.x", "Conta")).toThrow("código numérico");
+  });
+  it("consolida nas contas adicionadas sem duplicar saldo nas mães", () => {
+    const modelo = adicionarContaPadrao(MODELO_PADRAO, "1.1.1", "1.1.1.1", "Caixa da filial");
+    const linhas = parseEcd(EXEMPLO_ECD).linhas;
+    const mapa = { "1": "1", "1.1": "1.1", "1.1.1": "1.1.1", "1.1.1.01": "1.1.1.1" };
+    const saldo = consolidar(linhas, mapa, "vlFin", modelo);
+    expect(saldo["1.1.1.1"]).toBe(20000);
+    expect(saldo["1.1.1"]).toBe(200000);
+    expect(saldo["1.1"]).toBe(600000);
+    expect(saldo["1"]).toBe(1000000);
+    expect(consolidar(linhas, mapa, "vlIni", modelo)["1.1.1.1"]).toBe(10000);
+    expect([...conflitosHierarquia(linhas, mapa)]).toEqual([]);
   });
 });

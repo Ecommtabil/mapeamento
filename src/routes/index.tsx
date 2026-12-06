@@ -1,5 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { ModeloBalanco } from "../components/modelo-balanco";
+import { useConta } from "../components/conta-provider";
+import { AcessoConta } from "../components/acesso-conta";
+import { useServerFn } from "@tanstack/react-start";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { obterModelo, incluirContaModelo } from "../lib/modelo.functions";
 import {
   consolidar,
   conflitosHierarquia,
@@ -8,6 +14,7 @@ import {
   parseEcd,
   type Ecd,
   type LinhaBalanco,
+  type ContaPadrao,
 } from "../lib/ecd";
 
 export const Route = createFileRoute("/")({
@@ -21,7 +28,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: Index,
+  component: Pagina,
 });
 
 const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -34,12 +41,31 @@ const corClasse: Record<string, string> = {
   "Analítica": "bg-background text-muted-foreground border border-border",
 };
 
+function Pagina() {
+  const { user } = useConta();
+  return <Index key={user?.id ?? "visitante"} />;
+}
+
 function Index() {
+  const { user, recuperando } = useConta();
+  const queryClient = useQueryClient();
+  const lerModelo = useServerFn(obterModelo);
+  const salvarConta = useServerFn(incluirContaModelo);
+  const modeloQuery = useQuery({ queryKey: ["modelo-balanco", user?.id], queryFn: () => lerModelo(), enabled: !!user, retry: 1 });
+  const modelo = modeloQuery.data ?? MODELO_PADRAO;
+  const contaMutation = useMutation({
+    mutationFn: salvarConta,
+    onSuccess: async (conta) => {
+      queryClient.setQueryData<ContaPadrao[]>(["modelo-balanco", user?.id], (anterior) => [...(anterior ?? modelo), conta].sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true })));
+      await queryClient.invalidateQueries({ queryKey: ["modelo-balanco", user?.id] });
+    },
+  });
   const [ecd, setEcd] = useState<Ecd | null>(null);
   const [dePara, setDePara] = useState<Record<string, string>>({});
   const [aba, setAba] = useState<"depara" | "literal" | "padrao">("depara");
   const [filtro, setFiltro] = useState<"todas" | "pendentes" | "analiticas">("todas");
   const [erro, setErro] = useState("");
+  const [mostrarModelo, setMostrarModelo] = useState(!!user);
 
   useEffect(() => {
     try {
@@ -71,7 +97,7 @@ function Index() {
 
   const linhas = ecd?.linhas ?? [];
   const dup = useMemo(() => conflitosHierarquia(linhas, dePara), [linhas, dePara]);
-  const saldo = useMemo(() => consolidar(linhas, dePara), [linhas, dePara]);
+  const saldo = useMemo(() => consolidar(linhas, dePara, "vlFin", modelo), [linhas, dePara, modelo]);
   const analiticas = linhas.filter((l) => l.tipo === "D");
   const mapeadasAnal = analiticas.filter((l) => dePara[l.id]).length;
 
@@ -137,6 +163,7 @@ function Index() {
             <p className="text-sm text-muted-foreground">Balanço Patrimonial (J100) → Modelo padronizado</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <button onClick={() => setMostrarModelo((v) => !v)} aria-expanded={mostrarModelo} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">Modelo de balanço</button>
             <label className="cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
               Importar arquivo ECD (.txt)
               <input type="file" accept=".txt" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onArquivo(f); }} />
@@ -149,6 +176,8 @@ function Index() {
       </header>
 
       <main className="mx-auto max-w-7xl px-6 py-6">
+        {recuperando && <AcessoConta />}
+        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
         {erro && <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{erro}</div>}
 
         {!ecd ? (
@@ -199,7 +228,7 @@ function Index() {
                       <tr><th className="px-3 py-2">Código</th><th className="px-3 py-2">Descrição (ECD)</th><th className="px-3 py-2">Classe</th><th className="px-3 py-2 text-right">Saldo final</th><th className="px-3 py-2">Conta padrão</th></tr>
                     </thead>
                     <tbody>
-                      {visiveis.map((l) => <LinhaDePara key={l.id} l={l} valor={dePara[l.id] ?? ""} dup={dup.has(l.id)} onChange={(v) => setDePara((p) => { const n = { ...p }; if (v) n[l.id] = v; else delete n[l.id]; return n; })} />)}
+                      {visiveis.map((l) => <LinhaDePara key={l.id} modelo={modelo} l={l} valor={dePara[l.id] ?? ""} dup={dup.has(l.id)} onChange={(v) => setDePara((p) => { const n = { ...p }; if (v) n[l.id] = v; else delete n[l.id]; return n; })} />)}
                     </tbody>
                   </table>
                 </div>
@@ -234,7 +263,7 @@ function Index() {
                     <tr><th className="px-3 py-2">Código</th><th className="px-3 py-2">Conta padrão</th><th className="px-3 py-2 text-right">Saldo final</th><th className="px-3 py-2">Contas ECD de origem</th></tr>
                   </thead>
                   <tbody>
-                    {MODELO_PADRAO.map((c) => {
+                    {modelo.map((c) => {
                       const nivel = c.codigo.split(".").length;
                       const origens = linhas.filter((l) => dePara[l.id] === c.codigo);
                       return (
@@ -271,8 +300,8 @@ function Info({ titulo, valor, sub }: { titulo: string; valor: string; sub: stri
   );
 }
 
-function LinhaDePara({ l, valor, dup, onChange }: { l: LinhaBalanco; valor: string; dup: boolean; onChange: (v: string) => void }) {
-  const opcoes = MODELO_PADRAO.filter((c) => c.grupo === l.grupoBal || !["A", "P"].includes(l.grupoBal));
+function LinhaDePara({ l, modelo, valor, dup, onChange }: { l: LinhaBalanco; modelo: ContaPadrao[]; valor: string; dup: boolean; onChange: (v: string) => void }) {
+  const opcoes = modelo.filter((c) => c.grupo === l.grupoBal || !["A", "P"].includes(l.grupoBal));
   return (
     <tr className={`border-t border-border ${l.tipo === "T" ? "font-medium" : ""} ${dup ? "bg-destructive/10" : ""}`}>
       <td className="px-3 py-1.5 font-mono text-xs">{l.id}</td>

@@ -134,6 +134,27 @@ export const MODELO_PADRAO: ContaPadrao[] = [
   { codigo: "2.3.3", nome: "Lucros ou Prejuízos Acumulados", grupo: "P" },
 ];
 
+/** Inclui uma conta diretamente sob uma conta existente e herda seu grupo. */
+export function adicionarContaPadrao(
+  modelo: ContaPadrao[], superior: string, codigo: string, nome: string,
+): ContaPadrao[] {
+  const mae = modelo.find((c) => c.codigo === superior);
+  if (!mae) throw new Error("Selecione uma conta-mãe existente.");
+  const novoCodigo = codigo.trim();
+  const novoNome = nome.trim();
+  if (!novoNome) throw new Error("Informe o nome da nova conta.");
+  if (novoNome.length > 200) throw new Error("O nome deve ter no máximo 200 caracteres.");
+  if (!/^[1-9]\d*(\.[1-9]\d*)*$/.test(novoCodigo)) {
+    throw new Error("Use um código numérico separado por pontos, sem zeros à esquerda.");
+  }
+  if (modelo.some((c) => c.codigo === novoCodigo)) throw new Error("Este código já existe no modelo.");
+  const partes = novoCodigo.split(".");
+  partes.pop();
+  if (partes.join(".") !== superior) throw new Error(`O código deve ser uma conta filha de ${superior}, como ${superior}.10.`);
+  return [...modelo, { codigo: novoCodigo, nome: novoNome, grupo: mae.grupo }]
+    .sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
+}
+
 /** Ancestral mapeado mais próximo, seguindo COD_AGL_SUP, não o formato do código. */
 function ancestraisMapeados(linhas: LinhaBalanco[], dePara: Record<string, string>): Map<string, string> {
   const porId = new Map(linhas.map((l) => [l.id, l]));
@@ -189,15 +210,16 @@ export function consolidar(
   linhas: LinhaBalanco[],
   dePara: Record<string, string>,
   campo: "vlFin" | "vlIni" = "vlFin",
+  modelo: ContaPadrao[] = MODELO_PADRAO,
 ): Record<string, number> {
   const res: Record<string, number> = {};
   const contribuicoes = contribuicoesHierarquicas(linhas, dePara, campo);
-  for (const c of MODELO_PADRAO) res[c.codigo] = 0;
+  for (const c of modelo) res[c.codigo] = 0;
   for (const l of linhas) {
     const destino = dePara[l.id];
     if (!destino) continue;
     const v = contribuicoes[l.id] ?? 0;
-    for (const c of MODELO_PADRAO) {
+    for (const c of modelo) {
       if (destino === c.codigo || destino.startsWith(c.codigo + ".")) {
         res[c.codigo] = (res[c.codigo] ?? 0) + v;
       }

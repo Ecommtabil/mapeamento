@@ -1,4 +1,6 @@
 # Tarefas
-- [x] Respeitar a hierarquia ECD e preservar saldos sem dupla contagem.
-- [x] Substituir alerta de duplicidade por revisão de destino fora da hierarquia.
-- [x] Validar testes e a interação de mapeamento na tela.
+- [x] Permitir adicionar contas ao modelo sob uma conta-mãe.
+- [x] Usar novas contas no De-Para e nos totais hierárquicos.
+- [ ] Testar inclusão, validação e consolidação na tela.
+- [ ] Salvar um modelo individual por usuário em Lovable Cloud.
+- [ ] Disponibilizar entrada na conta e verificar isolamento entre usuários.
