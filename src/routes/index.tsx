@@ -1,6 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { ModeloBalanco } from "../components/modelo-balanco";
+import { ModeloDre } from "../components/modelo-dre";
+import { MapeamentoDre } from "../components/mapeamento-dre";
+import { parseDre, EXEMPLO_J150, type LinhaDre } from "../lib/dre";
 import { useConta } from "../components/conta-provider";
 import { AcessoConta } from "../components/acesso-conta";
 import { useServerFn } from "@tanstack/react-start";
@@ -81,6 +84,10 @@ function Index() {
   const [filtro, setFiltro] = useState<"todas" | "pendentes" | "analiticas">("todas");
   const [erro, setErro] = useState("");
   const [menu, setMenu] = useState<"modelos" | "mapeamento">("mapeamento");
+  const [demonstracao, setDemonstracao] = useState<"balanco" | "dre">("balanco");
+  const [dreLinhas, setDreLinhas] = useState<LinhaDre[]>([]);
+  const [deParaDre, setDeParaDre] = useState<Record<string, string>>({});
+  const [deParaDreCarregado, setDeParaDreCarregado] = useState(false);
   const atualizarModelo = async (atualizado: ContaPadrao[]) => {
     queryClient.setQueryData(["modelo-balanco", user?.id], atualizado);
     await queryClient.invalidateQueries({ queryKey: ["modelo-balanco", user?.id] });
@@ -119,6 +126,24 @@ function Index() {
     }
   }, []);
   useEffect(() => {
+    try {
+      const s = localStorage.getItem("depara-dre");
+      if (s) setDeParaDre(JSON.parse(s) as Record<string, string>);
+    } catch {
+      /* ignora */
+    } finally {
+      setDeParaDreCarregado(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (deParaDreCarregado) localStorage.setItem("depara-dre", JSON.stringify(deParaDre));
+  }, [deParaDre, deParaDreCarregado]);
+  const usosDre = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const d of Object.values(deParaDre)) c[d] = (c[d] ?? 0) + 1;
+    return c;
+  }, [deParaDre]);
+  useEffect(() => {
     if (deParaCarregado) localStorage.setItem(CHAVE, JSON.stringify(dePara));
   }, [dePara, deParaCarregado]);
 
@@ -131,6 +156,7 @@ function Index() {
     }
     setErro("");
     setEcd(r);
+    setDreLinhas(parseDre(texto));
   }
 
   async function onArquivo(file: File) {
@@ -216,7 +242,7 @@ function Index() {
               Importar arquivo ECD (.txt)
               <input type="file" accept=".txt" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void onArquivo(f); }} />
             </label>
-            <button onClick={() => carregar(EXEMPLO_ECD)} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">
+            <button onClick={() => carregar(EXEMPLO_ECD + EXEMPLO_J150)} className="rounded-md border border-input px-4 py-2 text-sm font-medium hover:bg-accent">
               Carregar exemplo
             </button>
           </div>}
@@ -225,10 +251,17 @@ function Index() {
 
       <main className="mx-auto max-w-7xl px-6 py-6">
         {recuperando && <AcessoConta />}
-        {menu === "modelos" && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} niveis={niveis} niveisEcd={niveisEcd(ecd?.linhas ?? [])} onNiveis={(n, removerExcedentes) => niveisMutation.mutateAsync({ data: { niveis: n, removerExcedentes } })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
+        {!recuperando && (menu === "modelos" || ecd) && <div role="radiogroup" aria-label="Demonstração" className="mb-4 inline-flex gap-1 rounded-lg border border-border bg-muted p-1">
+          {([["balanco", "Balanço Patrimonial"], ["dre", "DRE"]] as const).map(([k, n]) => (
+            <button key={k} type="button" role="radio" aria-checked={demonstracao === k} onClick={() => setDemonstracao(k)}
+              className={`rounded-md px-4 py-1.5 text-sm font-medium ${demonstracao === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{n}</button>
+          ))}
+        </div>}
+        {menu === "modelos" && !recuperando && demonstracao === "dre" && <ModeloDre usos={usosDre} />}
+        {menu === "modelos" && !recuperando && demonstracao === "balanco" && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} niveis={niveis} niveisEcd={niveisEcd(ecd?.linhas ?? [])} onNiveis={(n, removerExcedentes) => niveisMutation.mutateAsync({ data: { niveis: n, removerExcedentes } })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
         {erro && <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{erro}</div>}
 
-        {menu === "mapeamento" && (!ecd ? (
+        {menu === "mapeamento" && (ecd && demonstracao === "dre" ? <MapeamentoDre linhas={dreLinhas} dePara={deParaDre} setDePara={setDeParaDre} /> : !ecd ? (
           <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
             <h2 className="text-lg font-semibold">Importe o arquivo da ECD</h2>
             <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">

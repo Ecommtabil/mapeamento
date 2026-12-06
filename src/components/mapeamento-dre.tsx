@@ -1,0 +1,90 @@
+import { useMemo, useState } from "react";
+import { calcularDre, type LinhaDre } from "../lib/dre";
+import { useModeloDre } from "./use-modelo-dre";
+
+const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function MapeamentoDre({ linhas, dePara, setDePara }: {
+  linhas: LinhaDre[]; dePara: Record<string, string>; setDePara: (f: (d: Record<string, string>) => Record<string, string>) => void;
+}) {
+  const { contas } = useModeloDre();
+  const [aba, setAba] = useState<"literal" | "depara" | "padrao">("literal");
+  const destinos = useMemo(() => contas.filter((c) => c.tipo === "A"), [contas]);
+  const ativos = useMemo(() => {
+    const ids = new Set(destinos.map((c) => c.id));
+    return Object.fromEntries(Object.entries(dePara).filter(([, d]) => ids.has(d)));
+  }, [dePara, destinos]);
+  const valores = useMemo(() => calcularDre(contas, linhas, ativos), [contas, linhas, ativos]);
+  const mapeadas = linhas.filter((l) => ativos[l.id]).length;
+
+  if (linhas.length === 0) return (
+    <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+      <h2 className="text-lg font-semibold">Nenhuma DRE (J150) neste arquivo</h2>
+      <p className="mt-2 text-sm text-muted-foreground">Importe uma ECD que contenha o registro J150 ou carregue o exemplo.</p>
+    </div>
+  );
+
+  return (
+    <>
+      <p className="mb-3 text-sm text-muted-foreground">{linhas.length} linhas na DRE da ECD · {mapeadas} vinculadas. Sem hierarquia: cada linha vinculada soma no destino escolhido.</p>
+      <nav className="mb-4 flex gap-1 border-b border-border" role="tablist" aria-label="Abas da DRE">
+        {([["literal", "Transcrição literal DRE"], ["depara", "De-Para DRE"], ["padrao", "DRE padronizada"]] as const).map(([k, n]) => (
+          <button key={k} role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${aba === k ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{n}</button>
+        ))}
+      </nav>
+      {aba === "literal" && (
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead className="bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Código</th><th className="px-3 py-2">Nível</th><th className="px-3 py-2">Descrição</th><th className="px-3 py-2 text-right">Valor</th><th className="px-3 py-2">Ind.</th><th className="px-3 py-2">Linha original</th></tr></thead>
+            <tbody>{linhas.map((l) => (
+              <tr key={l.id} className={`border-t border-border ${l.tipo === "T" ? "font-semibold" : ""}`}>
+                <td className="px-3 py-1.5 font-mono text-xs">{l.id}</td>
+                <td className="px-3 py-1.5 text-xs">{l.nivel}</td>
+                <td className="px-3 py-1.5">{l.descricao}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{fmt(l.valor)}</td>
+                <td className="px-3 py-1.5 text-xs">{l.indicador}</td>
+                <td className="px-3 py-1.5 font-mono text-[11px] text-muted-foreground">{l.linhaOriginal}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {aba === "depara" && (
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead className="bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Linha da ECD</th><th className="px-3 py-2 text-right">Valor</th><th className="px-3 py-2">Linha da DRE padrão</th></tr></thead>
+            <tbody>{linhas.map((l) => (
+              <tr key={l.id} className="border-t border-border">
+                <td className="px-3 py-1.5"><span className="font-mono text-xs text-muted-foreground">{l.id}</span> {l.descricao}{l.tipo === "T" && <span className="ml-2 text-xs text-muted-foreground">(totalizadora na ECD)</span>}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{fmt(l.valor)}</td>
+                <td className="px-3 py-1.5">
+                  <select aria-label={`Linha da DRE para ${l.id}`} value={ativos[l.id] ?? ""} onChange={(e) => { const v = e.target.value; setDePara((d) => { const n = { ...d }; if (v) n[l.id] = v; else delete n[l.id]; return n; }); }}
+                    className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm">
+                    <option value="">— não vinculada —</option>
+                    {destinos.map((c) => <option key={c.id} value={c.id}>{contas.indexOf(c) + 1}. {c.nome}</option>)}
+                  </select>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {aba === "padrao" && (
+        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <table className="w-full text-sm">
+            <thead className="bg-muted text-left text-xs uppercase text-muted-foreground"><tr><th className="px-3 py-2">Posição</th><th className="px-3 py-2">Linha da DRE</th><th className="px-3 py-2 text-right">Valor</th><th className="px-3 py-2">Linhas da ECD de origem</th></tr></thead>
+            <tbody>{contas.map((c, i) => (
+              <tr key={c.id} className={`border-t border-border ${c.tipo === "S" ? "bg-primary/10 font-semibold" : ""}`}>
+                <td className="px-3 py-1.5 font-mono text-xs">{i + 1}</td>
+                <td className="px-3 py-1.5">{c.nome}</td>
+                <td className="px-3 py-1.5 text-right tabular-nums">{fmt(valores[c.id] ?? 0)}</td>
+                <td className="px-3 py-1.5 text-xs text-muted-foreground">{linhas.filter((l) => ativos[l.id] === c.id).map((l) => `${l.id} ${l.descricao}`).join("; ")}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}

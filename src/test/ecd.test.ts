@@ -239,3 +239,24 @@ describe("sugestões seguem a conta movida", () => {
     expect(s.find((c) => c.nome === "Impostos Estaduais a Recuperar")?.superior).toBe("1.1.6");
   });
 });
+
+import { parseDre, calcularDre, MODELOS_DRE, adicionarContaDre, EXEMPLO_J150 } from "../lib/dre";
+describe("DRE", () => {
+  it("transcreve J150 com sinal: receita positiva, despesa negativa", () => {
+    const l = parseDre(EXEMPLO_J150);
+    expect(l).toHaveLength(10);
+    expect(l.find((x) => x.id === "3.01.1")?.valor).toBe(1200000);
+    expect(l.find((x) => x.id === "3.02")?.valor).toBe(-250000);
+  });
+  it("totalizadoras somam tudo acima, sem hierarquia", () => {
+    const m = MODELOS_DRE.simplificada.contas;
+    const v = calcularDre(m, parseDre(EXEMPLO_J150), { "3.01.1": "s1", "3.01.2": "s1", "3.02": "s2", "3.03": "s4" });
+    expect(v["s3"]).toBe(1250000);
+    expect(v["s5"]).toBe(550000);
+  });
+  it("inserir na posição desce as seguintes", () => {
+    const r = adicionarContaDre(MODELOS_DRE.simplificada.contas, 2, "Nova", "A", "x");
+    expect(r[1]?.id).toBe("x");
+    expect(r[2]?.id).toBe("s2");
+  });
+});
