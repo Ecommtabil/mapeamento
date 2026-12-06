@@ -187,15 +187,30 @@ export const obterNiveis = createServerFn({ method: "GET" })
 
 export const definirNiveis = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator(z.object({ niveis: z.union([z.literal(3), z.literal(4), z.literal(5)]) }))
+  .inputValidator(z.object({ niveis: z.union([z.literal(3), z.literal(4), z.literal(5)]), removerExcedentes: z.boolean().optional() }))
   .handler(async ({ data, context }) => {
+    if (data.removerExcedentes) {
+      const atuais = await lerContasBrutas(context.supabase);
+      for (const nivel of [5, 4]) {
+        if (nivel <= data.niveis) continue;
+        const lote = atuais.filter((c) => nivelConta(c.codigo) === nivel).map((c) => ({
+          user_id: context.userId, codigo: c.codigoOriginal, excluida: true,
+          novo_codigo: c.codigo === c.codigoOriginal ? null : c.codigo,
+        }));
+        if (lote.length === 0) continue;
+        const { error: erro } = await context.supabase.from("balanco_ajustes_usuario").upsert(lote);
+        if (erro) throw new Error("Não foi possível remover as contas dos níveis excedentes.");
+      }
+    }
     checarNiveis(await lerModelo(context.supabase), data.niveis);
     const { error } = await context.supabase.from("balanco_config_usuario")
       .upsert({ user_id: context.userId, niveis: data.niveis, updated_at: new Date().toISOString() });
     if (error) throw new Error("Não foi possível salvar os níveis do modelo.");
     const brutas = await lerContasBrutas(context.supabase);
     const originais = new Set(brutas.map((c) => c.codigoOriginal));
-    const novas = sugestoesFaltantes(ordenar(brutas), data.niveis).filter((c) => !originais.has(c.codigo));
+    const atual = new Map(brutas.map((c) => [c.codigoOriginal, c.codigo]));
+    const novas = sugestoesFaltantes(ordenar(brutas.map((c) => ({ codigo: c.codigo, nome: c.nome, grupo: c.grupo }))), data.niveis, atual)
+      .filter((c) => !originais.has(c.codigo));
     for (const nivel of [4, 5]) {
       const lote = novas.filter((c) => nivelConta(c.codigo) === nivel).map((c) => ({
         user_id: context.userId, codigo: c.codigo, nome: c.nome, grupo: c.grupo, codigo_superior: c.superior,

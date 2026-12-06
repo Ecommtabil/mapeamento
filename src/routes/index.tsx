@@ -66,7 +66,7 @@ function Index() {
   const salvarNiveis = useServerFn(definirNiveis);
   const niveisQuery = useQuery({ queryKey: ["modelo-niveis", user?.id], queryFn: () => lerNiveis(), enabled: !!user, retry: 1 });
   const niveis = niveisQuery.data ?? 3;
-  const niveisMutation = useMutation({ mutationFn: salvarNiveis, onSuccess: async (r) => { queryClient.setQueryData(["modelo-niveis", user?.id], r.niveis); await atualizarModelo(r.modelo); } });
+  const niveisMutation = useMutation({ mutationFn: salvarNiveis, onSuccess: async (r) => { queryClient.setQueryData(["modelo-niveis", user?.id], r.niveis); const codigos = new Set(r.modelo.map((c) => c.codigo)); setDePara((anterior) => Object.fromEntries(Object.entries(anterior).filter(([, c]) => codigos.has(c)))); await atualizarModelo(r.modelo); } });
   const contaMutation = useMutation({
     mutationFn: salvarConta,
     onSuccess: async (conta) => {
@@ -220,7 +220,7 @@ function Index() {
 
       <main className="mx-auto max-w-7xl px-6 py-6">
         {recuperando && <AcessoConta />}
-        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} niveis={niveis} niveisEcd={niveisEcd(ecd?.linhas ?? [])} onNiveis={(n) => niveisMutation.mutateAsync({ data: { niveis: n } })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
+        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} niveis={niveis} niveisEcd={niveisEcd(ecd?.linhas ?? [])} onNiveis={(n, removerExcedentes) => niveisMutation.mutateAsync({ data: { niveis: n, removerExcedentes } })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
         {erro && <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{erro}</div>}
 
         {!ecd ? (

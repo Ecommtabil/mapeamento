@@ -223,19 +223,29 @@ export const SUGESTOES_NIVEIS: Record<string, string[]> = {
 };
 
 /** Contas sugeridas que faltam no modelo até o nível escolhido (pais antes das filhas). */
-export function sugestoesFaltantes(modelo: ContaPadrao[], niveis: number): { superior: string; codigo: string; nome: string; grupo: "A" | "P" }[] {
+export function sugestoesFaltantes(
+  modelo: ContaPadrao[], niveis: number, atual?: Map<string, string>,
+): { superior: string; codigo: string; nome: string; grupo: "A" | "P"; chave: string }[] {
   const existentes = new Map(modelo.map((c) => [c.codigo, c]));
-  const novas: { superior: string; codigo: string; nome: string; grupo: "A" | "P" }[] = [];
+  const mapa = new Map(atual ?? modelo.map((c) => [c.codigo, c.codigo]));
+  const novas: { superior: string; codigo: string; nome: string; grupo: "A" | "P"; chave: string }[] = [];
   const pais = Object.keys(SUGESTOES_NIVEIS).sort((a, b) => nivelConta(a) - nivelConta(b));
-  for (const superior of pais) {
-    const mae = existentes.get(superior);
-    if (!mae || nivelConta(superior) + 1 > niveis) continue;
-    (SUGESTOES_NIVEIS[superior] ?? []).forEach((nome, i) => {
-      const codigo = `${superior}.${i + 1}`;
-      if (existentes.has(codigo)) return;
+  for (const chave of pais) {
+    const superior = mapa.get(chave);
+    const mae = superior ? existentes.get(superior) : undefined;
+    if (!superior || !mae || nivelConta(superior) + 1 > niveis) continue;
+    (SUGESTOES_NIVEIS[chave] ?? []).forEach((nome, i) => {
+      const filhas = [...existentes.values()].filter((c) => c.codigo.startsWith(`${superior}.`) && nivelConta(c.codigo) === nivelConta(superior) + 1);
+      const chaveFilha = `${chave}.${i + 1}`;
+      const igual = filhas.find((c) => c.nome.toLowerCase() === nome.toLowerCase());
+      if (igual) { if (!mapa.has(chaveFilha)) mapa.set(chaveFilha, igual.codigo); return; }
+      let k = i + 1;
+      while (existentes.has(`${superior}.${k}`)) k += 1;
+      const codigo = `${superior}.${k}`;
       const conta = { codigo, nome, grupo: mae.grupo };
       existentes.set(codigo, conta);
-      novas.push({ superior, ...conta });
+      if (!mapa.has(chaveFilha)) mapa.set(chaveFilha, codigo);
+      novas.push({ superior, ...conta, chave: chaveFilha });
     });
   }
   return novas;

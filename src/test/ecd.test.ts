@@ -229,3 +229,13 @@ describe("contas sugeridas por nível", () => {
   });
   it("com 3 níveis não sugere nada", () => { expect(sugTeste(BASE, 3)).toEqual([]); });
 });
+
+describe("sugestões seguem a conta movida", () => {
+  it("Estoques movida para 1.1.5 recebe suas próprias sugestões", () => {
+    const m = BASE.map((c) => c.codigo === "1.1.4" ? { ...c, codigo: "1.1.5" } : c.codigo === "1.1.5" ? { ...c, codigo: "1.1.6" } : c);
+    const atual = new Map(BASE.map((c) => [c.codigo, c.codigo === "1.1.4" ? "1.1.5" : c.codigo === "1.1.5" ? "1.1.6" : c.codigo]));
+    const s = sugTeste(m, 4, atual);
+    expect(s.find((c) => c.nome === "Mercadorias para Revenda")?.superior).toBe("1.1.5");
+    expect(s.find((c) => c.nome === "Impostos Estaduais a Recuperar")?.superior).toBe("1.1.6");
+  });
+});

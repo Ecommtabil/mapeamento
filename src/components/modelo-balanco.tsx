@@ -6,7 +6,7 @@ import { useConta } from "./conta-provider";
 
 export function ModeloBalanco({ modelo, onAdd, onInsert, niveis, niveisEcd, onNiveis, onEdit, onDelete, onMove, usos, carregando, falha, tentarNovamente }: {
   modelo: ContaPadrao[]; onAdd: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
-  niveis: number; niveisEcd: number; onNiveis: (n: 3 | 4 | 5) => Promise<{ criadas: number }>;
+  niveis: number; niveisEcd: number; onNiveis: (n: 3 | 4 | 5, removerExcedentes: boolean) => Promise<{ criadas: number }>;
   onInsert: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
   onEdit: (conta: { codigo: string; nome: string; novoCodigo: string; superior: string }) => Promise<unknown>;
   onDelete: (codigo: string) => Promise<unknown>;
@@ -57,12 +57,16 @@ export function ModeloBalanco({ modelo, onAdd, onInsert, niveis, niveisEcd, onNi
     } finally { setSalvando(false); }
   }
 
-  async function trocarNiveis(n: 3 | 4 | 5) {
+  const [reduzindo, setReduzindo] = useState<3 | 4 | 5 | null>(null);
+  const excedentes = reduzindo ? modelo.filter((c) => nivelConta(c.codigo) > reduzindo) : [];
+
+  async function trocarNiveis(n: 3 | 4 | 5, confirmado = false) {
     setErro(""); setMensagem("");
+    if (!confirmado && modelo.some((c) => nivelConta(c.codigo) > n)) { setReduzindo(n); return; }
     try {
-      checarNiveis(modelo, n);
       setSalvando(true);
-      const r = await onNiveis(n);
+      const r = await onNiveis(n, confirmado);
+      setReduzindo(null);
       setMensagem(`Modelo configurado com ${n} níveis de hierarquia.${r.criadas > 0 ? ` ${r.criadas} conta(s) sugerida(s) foram criadas; edite ou exclua à vontade.` : ""}`);
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Não foi possível alterar os níveis.");
@@ -206,6 +210,14 @@ export function ModeloBalanco({ modelo, onAdd, onInsert, niveis, niveisEcd, onNi
         </table>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">{modelo.length} contas no modelo. Os grupos principais Ativo e Passivo/Patrimônio Líquido são mantidos.</p>
+      <AlertDialog open={!!reduzindo} onOpenChange={(aberto) => { if (!aberto && !salvando) setReduzindo(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Usar o balanço com {reduzindo} níveis?</AlertDialogTitle><AlertDialogDescription>
+            {excedentes.length} conta(s) abaixo do {reduzindo}º nível serão removidas do seu modelo, e os vínculos do De-Para com elas precisarão de novo destino. Os saldos da ECD não mudam.
+          </AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={salvando}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={salvando} onClick={(e) => { e.preventDefault(); if (reduzindo) void trocarNiveis(reduzindo, true); }}>Remover e trocar</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={!!excluindo} onOpenChange={(aberto) => { if (!aberto && !salvando) setExcluindo(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Excluir conta do seu modelo?</AlertDialogTitle><AlertDialogDescription>
