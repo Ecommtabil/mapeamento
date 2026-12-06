@@ -28,3 +28,5 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- ECD parsing lives in src/lib/ecd.ts (pure, tested in src/test/ecd.test.ts); mappings stored in localStorage for now — move to Lovable Cloud if multi-user persistence is needed.

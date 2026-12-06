@@ -1,0 +1,198 @@
+export type Classe = "Grupo" | "Subgrupo" | "Sintética" | "Analítica";
+
+export interface LinhaBalanco {
+  id: string; // código de aglutinação (COD_AGL)
+  ordem: number;
+  nivel: number;
+  tipo: "T" | "D"; // T = totalizador (sintética), D = detalhe (analítica)
+  codSup: string;
+  grupoBal: "A" | "P" | string;
+  descricao: string;
+  vlIni: number;
+  dcIni: string;
+  vlFin: number;
+  dcFin: string;
+  classe: Classe;
+  linhaOriginal: string;
+}
+
+export interface Ecd {
+  empresa: string;
+  cnpj: string;
+  dtIni: string;
+  dtFin: string;
+  linhas: LinhaBalanco[];
+}
+
+export function parseValor(v: string | undefined): number {
+  if (!v) return 0;
+  const n = Number(v.replace(/\./g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+}
+
+export function classificar(nivel: number, tipo: "T" | "D"): Classe {
+  if (nivel <= 1) return "Grupo";
+  if (nivel === 2) return "Subgrupo";
+  return tipo === "T" ? "Sintética" : "Analítica";
+}
+
+/** Valor com sinal na natureza do grupo: Ativo devedor (+), Passivo/PL credor (+). */
+export function valorNatural(grupo: string, valor: number, dc: string): number {
+  const natureza = grupo === "A" ? "D" : "C";
+  return dc && dc !== natureza ? -valor : valor;
+}
+
+export function parseEcd(texto: string): Ecd {
+  const ecd: Ecd = { empresa: "", cnpj: "", dtIni: "", dtFin: "", linhas: [] };
+  const brutas: { f: string[]; raw: string }[] = [];
+  for (const raw of texto.split(/\r?\n/)) {
+    const l = raw.trim();
+    if (!l.startsWith("|")) continue;
+    const f = l.split("|").slice(1, -1);
+    const reg = f[0];
+    if (reg === "0000") {
+      ecd.dtIni = f[2] ?? "";
+      ecd.dtFin = f[3] ?? "";
+      ecd.empresa = f[4] ?? "";
+      ecd.cnpj = f[5] ?? "";
+    } else if (reg === "J100") {
+      brutas.push({ f, raw: l });
+    }
+  }
+  const pilha: string[] = [];
+  brutas.forEach(({ f, raw }, i) => {
+    const novo = f.length >= 11;
+    const nivel = Number(novo ? f[3] : f[2]) || 1;
+    let tipo: "T" | "D";
+    let codSup: string;
+    if (novo) {
+      tipo = f[2] === "T" ? "T" : "D";
+      codSup = f[4] ?? "";
+    } else {
+      const prox = brutas[i + 1];
+      const nivelProx = prox ? Number(prox.f[2]) || 1 : 0;
+      tipo = nivelProx > nivel ? "T" : "D";
+      codSup = nivel > 1 ? (pilha[nivel - 2] ?? "") : "";
+    }
+    const id = f[1] ?? String(i);
+    pilha[nivel - 1] = id;
+    pilha.length = nivel;
+    ecd.linhas.push({
+      id,
+      ordem: i,
+      nivel,
+      tipo,
+      codSup,
+      grupoBal: (novo ? f[5] : f[3]) ?? "",
+      descricao: (novo ? f[6] : f[4]) ?? "",
+      vlIni: parseValor(novo ? f[7] : f[7]),
+      dcIni: (novo ? f[8] : f[8]) ?? "",
+      vlFin: parseValor(novo ? f[9] : f[5]),
+      dcFin: (novo ? f[10] : f[6]) ?? "",
+      classe: classificar(nivel, tipo),
+      linhaOriginal: raw,
+    });
+  });
+  return ecd;
+}
+
+export interface ContaPadrao {
+  codigo: string;
+  nome: string;
+  grupo: "A" | "P";
+}
+
+export const MODELO_PADRAO: ContaPadrao[] = [
+  { codigo: "1", nome: "ATIVO", grupo: "A" },
+  { codigo: "1.1", nome: "Ativo Circulante", grupo: "A" },
+  { codigo: "1.1.1", nome: "Caixa e Equivalentes de Caixa", grupo: "A" },
+  { codigo: "1.1.2", nome: "Aplicações Financeiras", grupo: "A" },
+  { codigo: "1.1.3", nome: "Clientes / Contas a Receber", grupo: "A" },
+  { codigo: "1.1.4", nome: "Estoques", grupo: "A" },
+  { codigo: "1.1.5", nome: "Tributos a Recuperar", grupo: "A" },
+  { codigo: "1.1.6", nome: "Adiantamentos", grupo: "A" },
+  { codigo: "1.1.9", nome: "Outros Ativos Circulantes", grupo: "A" },
+  { codigo: "1.2", nome: "Ativo Não Circulante", grupo: "A" },
+  { codigo: "1.2.1", nome: "Realizável a Longo Prazo", grupo: "A" },
+  { codigo: "1.2.2", nome: "Investimentos", grupo: "A" },
+  { codigo: "1.2.3", nome: "Imobilizado", grupo: "A" },
+  { codigo: "1.2.4", nome: "Intangível", grupo: "A" },
+  { codigo: "1.2.5", nome: "(-) Depreciação e Amortização Acumuladas", grupo: "A" },
+  { codigo: "2", nome: "PASSIVO E PATRIMÔNIO LÍQUIDO", grupo: "P" },
+  { codigo: "2.1", nome: "Passivo Circulante", grupo: "P" },
+  { codigo: "2.1.1", nome: "Fornecedores", grupo: "P" },
+  { codigo: "2.1.2", nome: "Empréstimos e Financiamentos CP", grupo: "P" },
+  { codigo: "2.1.3", nome: "Obrigações Trabalhistas", grupo: "P" },
+  { codigo: "2.1.4", nome: "Obrigações Tributárias", grupo: "P" },
+  { codigo: "2.1.9", nome: "Outros Passivos Circulantes", grupo: "P" },
+  { codigo: "2.2", nome: "Passivo Não Circulante", grupo: "P" },
+  { codigo: "2.2.1", nome: "Empréstimos e Financiamentos LP", grupo: "P" },
+  { codigo: "2.2.9", nome: "Outros Passivos Não Circulantes", grupo: "P" },
+  { codigo: "2.3", nome: "Patrimônio Líquido", grupo: "P" },
+  { codigo: "2.3.1", nome: "Capital Social", grupo: "P" },
+  { codigo: "2.3.2", nome: "Reservas", grupo: "P" },
+  { codigo: "2.3.3", nome: "Lucros ou Prejuízos Acumulados", grupo: "P" },
+];
+
+/** Linhas mapeadas cujo ancestral também está mapeado (somariam em dobro). */
+export function duplicidades(linhas: LinhaBalanco[], dePara: Record<string, string>): Set<string> {
+  const porId = new Map(linhas.map((l) => [l.id, l]));
+  const dup = new Set<string>();
+  for (const l of linhas) {
+    if (!dePara[l.id]) continue;
+    let sup = porId.get(l.codSup);
+    const vistos = new Set<string>();
+    while (sup && !vistos.has(sup.id)) {
+      vistos.add(sup.id);
+      if (dePara[sup.id]) {
+        dup.add(l.id);
+        break;
+      }
+      sup = porId.get(sup.codSup);
+    }
+  }
+  return dup;
+}
+
+/** Saldo final por conta padrão, somando filhas nas contas-mãe do modelo. */
+export function consolidar(
+  linhas: LinhaBalanco[],
+  dePara: Record<string, string>,
+  campo: "vlFin" | "vlIni" = "vlFin",
+): Record<string, number> {
+  const res: Record<string, number> = {};
+  for (const c of MODELO_PADRAO) res[c.codigo] = 0;
+  for (const l of linhas) {
+    const destino = dePara[l.id];
+    if (!destino) continue;
+    const v = valorNatural(l.grupoBal, l[campo], campo === "vlFin" ? l.dcFin : l.dcIni);
+    for (const c of MODELO_PADRAO) {
+      if (destino === c.codigo || destino.startsWith(c.codigo + ".")) {
+        res[c.codigo] = (res[c.codigo] ?? 0) + v;
+      }
+    }
+  }
+  return res;
+}
+
+export const EXEMPLO_ECD = `|0000|LECD|01012025|31122025|EMPRESA EXEMPLO LTDA|12345678000190|SP||3550308||||0|1|0||0|0||N|N|0|0|1|
+|J005|01012025|31122025|1||
+|J100|1|T|1||A|ATIVO|900000,00|D|1000000,00|D||
+|J100|1.1|T|2|1|A|ATIVO CIRCULANTE|500000,00|D|600000,00|D||
+|J100|1.1.1|T|3|1.1|A|DISPONIVEL|150000,00|D|200000,00|D||
+|J100|1.1.1.01|D|4|1.1.1|A|Caixa|10000,00|D|20000,00|D||
+|J100|1.1.1.02|D|4|1.1.1|A|Bancos Conta Movimento|140000,00|D|180000,00|D||
+|J100|1.1.2|D|3|1.1|A|Clientes|250000,00|D|300000,00|D||
+|J100|1.1.3|D|3|1.1|A|Estoques|100000,00|D|100000,00|D||
+|J100|1.2|T|2|1|A|ATIVO NAO CIRCULANTE|400000,00|D|400000,00|D||
+|J100|1.2.1|D|3|1.2|A|Imobilizado|500000,00|D|520000,00|D||
+|J100|1.2.2|D|3|1.2|A|(-) Depreciacao Acumulada|100000,00|C|120000,00|C||
+|J100|2|T|1||P|PASSIVO|900000,00|C|1000000,00|C||
+|J100|2.1|T|2|2|P|PASSIVO CIRCULANTE|300000,00|C|350000,00|C||
+|J100|2.1.1|D|3|2.1|P|Fornecedores|200000,00|C|230000,00|C||
+|J100|2.1.2|D|3|2.1|P|Impostos a Recolher|100000,00|C|120000,00|C||
+|J100|2.3|T|2|2|P|PATRIMONIO LIQUIDO|600000,00|C|650000,00|C||
+|J100|2.3.1|D|3|2.3|P|Capital Social|500000,00|C|500000,00|C||
+|J100|2.3.2|D|3|2.3|P|Lucros Acumulados|100000,00|C|150000,00|C||
+|J990|20|
+`;
