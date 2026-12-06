@@ -91,7 +91,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      aplicar_ajustes_balanco: { Args: { etapas: Json }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

@@ -213,6 +213,41 @@ export function remapearDePara(
   ]));
 }
 
+/** Conta irmã imediatamente acima ou abaixo, na mesma conta-mãe. */
+export function irmaVizinha(modelo: ContaPadrao[], codigo: string, direcao: "subir" | "descer"): string | undefined {
+  if (!codigo.includes(".")) return undefined;
+  const mae = codigo.slice(0, codigo.lastIndexOf("."));
+  const irmas = modelo.map((c) => c.codigo)
+    .filter((c) => c.startsWith(`${mae}.`) && !c.slice(mae.length + 1).includes("."))
+    .sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
+  const i = irmas.indexOf(codigo);
+  if (i < 0) return undefined;
+  return irmas[direcao === "subir" ? i - 1 : i + 1];
+}
+
+const trocarPrefixo = (c: string, a: string, b: string) =>
+  c === a || c.startsWith(`${a}.`) ? b + c.slice(a.length)
+    : c === b || c.startsWith(`${b}.`) ? a + c.slice(b.length) : c;
+
+/** Sobe ou desce a conta trocando o código com a irmã vizinha; as ramificações acompanham. */
+export function moverContaPadrao(
+  modelo: ContaPadrao[], codigo: string, direcao: "subir" | "descer",
+): { modelo: ContaPadrao[]; vizinha: string } {
+  if (!modelo.some((c) => c.codigo === codigo)) throw new Error("Conta não encontrada. Atualize o modelo.");
+  const vizinha = irmaVizinha(modelo, codigo, direcao);
+  if (!vizinha) throw new Error(direcao === "subir" ? "A conta já é a primeira do seu nível." : "A conta já é a última do seu nível.");
+  return {
+    vizinha,
+    modelo: modelo.map((c) => ({ ...c, codigo: trocarPrefixo(c.codigo, codigo, vizinha) }))
+      .sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true })),
+  };
+}
+
+/** Troca os destinos do De-Para entre duas ramificações irmãs. */
+export function trocarDePara(dePara: Record<string, string>, a: string, b: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(dePara).map(([o, d]) => [o, trocarPrefixo(d, a, b)]));
+}
+
 export function excluirContaPadrao(modelo: ContaPadrao[], codigo: string): ContaPadrao[] {
   if (!modelo.some((c) => c.codigo === codigo)) throw new Error("Conta não encontrada. Atualize o modelo.");
   if (codigo === "1" || codigo === "2") throw new Error("Os grupos principais não podem ser excluídos.");

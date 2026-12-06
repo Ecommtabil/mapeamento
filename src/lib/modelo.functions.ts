@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, type ContaPadrao } from "./ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, moverContaPadrao, type ContaPadrao } from "./ecd";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -111,4 +111,30 @@ export const excluirContaModelo = createServerFn({ method: "POST" })
     });
     if (error) throw new Error("Não foi possível excluir a conta. Confira se há contas filhas e atualize o modelo.");
     return lerModelo(context.supabase);
+  });
+
+export const moverContaModelo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ codigo: z.string().min(1).max(100), direcao: z.enum(["subir", "descer"]) }))
+  .handler(async ({ data, context }) => {
+    const brutas = await lerContasBrutas(context.supabase);
+    const { vizinha } = moverContaPadrao(ordenar([...brutas]), data.codigo, data.direcao);
+    const naRamificacao = (c: string, r: string) => c === r || c.startsWith(`${r}.`);
+    const mae = data.codigo.slice(0, data.codigo.lastIndexOf("."));
+    let n = 900000000;
+    while (brutas.some((c) => naRamificacao(c.codigo, `${mae}.${n}`))) n += 1;
+    const temporario = `${mae}.${n}`;
+    const ajuste = (c: ContaBruta, novo: string) => ({
+      codigo: c.codigoOriginal, nome: c.nome, novo_codigo: novo === c.codigoOriginal ? null : novo,
+    });
+    const ramoA = brutas.filter((c) => naRamificacao(c.codigo, data.codigo));
+    const ramoB = brutas.filter((c) => naRamificacao(c.codigo, vizinha));
+    const etapas = [
+      ramoA.map((c) => ajuste(c, temporario + c.codigo.slice(data.codigo.length))),
+      ramoB.map((c) => ajuste(c, data.codigo + c.codigo.slice(vizinha.length))),
+      ramoA.map((c) => ajuste(c, vizinha + c.codigo.slice(data.codigo.length))),
+    ];
+    const { error } = await context.supabase.rpc("aplicar_ajustes_balanco", { etapas });
+    if (error) throw new Error("Não foi possível mover a conta. Atualize o modelo e tente novamente.");
+    return { modelo: await lerModelo(context.supabase), vizinha };
   });

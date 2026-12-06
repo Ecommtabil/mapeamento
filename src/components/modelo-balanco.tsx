@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from "react";
-import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, type ContaPadrao } from "../lib/ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, irmaVizinha, type ContaPadrao } from "../lib/ecd";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "./ui/alert-dialog";
 import { AcessoConta } from "./acesso-conta";
 import { useConta } from "./conta-provider";
 
-export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregando, falha, tentarNovamente }: {
+export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, onMove, usos, carregando, falha, tentarNovamente }: {
   modelo: ContaPadrao[]; onAdd: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
   onEdit: (conta: { codigo: string; nome: string; novoCodigo: string; superior: string }) => Promise<unknown>;
-  onDelete: (codigo: string) => Promise<unknown>; usos: Record<string, number>;
+  onDelete: (codigo: string) => Promise<unknown>;
+  onMove: (codigo: string, direcao: "subir" | "descer") => Promise<unknown>; usos: Record<string, number>;
   carregando: boolean; falha: boolean; tentarNovamente: () => void;
 }) {
   const { user } = useConta();
@@ -49,6 +50,19 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregand
       setEditando(null);
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Não foi possível editar a conta.");
+    } finally { setSalvando(false); }
+  }
+
+  async function mover(conta: ContaPadrao, direcao: "subir" | "descer") {
+    const vizinha = irmaVizinha(modelo, conta.codigo, direcao);
+    if (!vizinha) return;
+    setSalvando(true);
+    setErro(""); setMensagem("");
+    try {
+      await onMove(conta.codigo, direcao);
+      setMensagem(`${conta.nome} passou de ${conta.codigo} para ${vizinha}; a conta ${vizinha} assumiu ${conta.codigo}. Filhas e vínculos do De-Para acompanharam.`);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : "Não foi possível mover a conta.");
     } finally { setSalvando(false); }
   }
 
@@ -145,6 +159,10 @@ export function ModeloBalanco({ modelo, onAdd, onEdit, onDelete, usos, carregand
               <td className="px-3 py-2" style={{ paddingLeft: `${partes.length * 14}px` }}>{c.nome}</td>
               <td className="px-3 py-2 text-xs text-muted-foreground">{mae || "Grupo principal"}</td>
               <td className="px-3 py-2"><div className="flex gap-2">
+                {partes.length > 1 && <>
+                  <button type="button" disabled={bloqueado || !irmaVizinha(modelo, c.codigo, "subir")} aria-label={`Subir conta ${c.codigo}`} title="Subir (troca o código com a conta acima)" onClick={() => void mover(c, "subir")} className="rounded border border-input px-2 py-1 text-xs disabled:opacity-30">↑</button>
+                  <button type="button" disabled={bloqueado || !irmaVizinha(modelo, c.codigo, "descer")} aria-label={`Descer conta ${c.codigo}`} title="Descer (troca o código com a conta abaixo)" onClick={() => void mover(c, "descer")} className="rounded border border-input px-2 py-1 text-xs disabled:opacity-30">↓</button>
+                </>}
                 <button type="button" disabled={bloqueado} aria-label={`Editar conta ${c.codigo}`} onClick={() => iniciarEdicao(c)} className="rounded border border-input px-2 py-1 text-xs disabled:opacity-50">Editar</button>
                 <button type="button" disabled={bloqueado || !!motivo} aria-label={`Excluir conta ${c.codigo}`} onClick={() => { setExcluindo(c); setEditando(null); }} className="rounded border border-input px-2 py-1 text-xs text-destructive disabled:opacity-50">Excluir</button>
               </div>{motivo && <p className="mt-1 text-xs font-normal text-muted-foreground">{motivo}</p>}</td>

@@ -160,3 +160,27 @@ describe("Modelo de balanço ajustável", () => {
     expect([...conflitosHierarquia(linhas, mapa)]).toEqual([]);
   });
 });
+
+import { moverContaPadrao as moverTeste, trocarDePara as trocarTeste } from "../lib/ecd";
+describe("subir/descer contas", () => {
+  const modelo = [
+    { codigo: "1", nome: "Ativo", grupo: "A" as const },
+    { codigo: "1.1", nome: "AC", grupo: "A" as const },
+    { codigo: "1.1.1", nome: "Disp", grupo: "A" as const },
+    { codigo: "1.1.2", nome: "Clientes", grupo: "A" as const },
+    { codigo: "1.1.2.1", nome: "Duplicatas", grupo: "A" as const },
+    { codigo: "1.1.3", nome: "Nova", grupo: "A" as const },
+  ];
+  it("subir troca o código com a irmã acima e leva as filhas", () => {
+    const r = moverTeste(modelo, "1.1.3", "subir").modelo;
+    expect(r.find((c) => c.nome === "Nova")?.codigo).toBe("1.1.2");
+    expect(r.find((c) => c.nome === "Clientes")?.codigo).toBe("1.1.3");
+    expect(r.find((c) => c.nome === "Duplicatas")?.codigo).toBe("1.1.3.1");
+  });
+  it("não sobe a primeira conta do nível", () => {
+    expect(() => moverTeste(modelo, "1.1.1", "subir")).toThrow();
+  });
+  it("De-Para acompanha a troca", () => {
+    expect(trocarTeste({ a: "1.1.2.1", b: "1.1.3" }, "1.1.3", "1.1.2")).toEqual({ a: "1.1.3.1", b: "1.1.2" });
+  });
+});
