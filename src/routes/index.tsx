@@ -4,6 +4,9 @@ import { ModeloBalanco } from "../components/modelo-balanco";
 import { ModeloDre } from "../components/modelo-dre";
 import { MapeamentoDre } from "../components/mapeamento-dre";
 import { parseDre, EXEMPLO_J150, type LinhaDre } from "../lib/dre";
+import { ModeloDfc } from "../components/modelo-dfc";
+import { MapeamentoDfc } from "../components/mapeamento-dfc";
+import type { LinhaDfc } from "../lib/dfc";
 import { useConta } from "../components/conta-provider";
 import { AcessoConta } from "../components/acesso-conta";
 import { useServerFn } from "@tanstack/react-start";
@@ -84,7 +87,10 @@ function Index() {
   const [filtro, setFiltro] = useState<"todas" | "pendentes" | "analiticas">("todas");
   const [erro, setErro] = useState("");
   const [menu, setMenu] = useState<"modelos" | "mapeamento">("mapeamento");
-  const [demonstracao, setDemonstracao] = useState<"balanco" | "dre">("balanco");
+  const [demonstracao, setDemonstracao] = useState<"balanco" | "dre" | "dfc">("balanco");
+  const [dfcLinhas, setDfcLinhas] = useState<LinhaDfc[]>([]);
+  const [deParaDfc, setDeParaDfc] = useState<Record<string, string>>({});
+  const [deParaDfcCarregado, setDeParaDfcCarregado] = useState(false);
   const [dreLinhas, setDreLinhas] = useState<LinhaDre[]>([]);
   const [deParaDre, setDeParaDre] = useState<Record<string, string>>({});
   const [deParaDreCarregado, setDeParaDreCarregado] = useState(false);
@@ -138,6 +144,24 @@ function Index() {
   useEffect(() => {
     if (deParaDreCarregado) localStorage.setItem("depara-dre", JSON.stringify(deParaDre));
   }, [deParaDre, deParaDreCarregado]);
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem("depara-dfc");
+      if (s) setDeParaDfc(JSON.parse(s) as Record<string, string>);
+    } catch {
+      /* ignora */
+    } finally {
+      setDeParaDfcCarregado(true);
+    }
+  }, []);
+  useEffect(() => {
+    if (deParaDfcCarregado) localStorage.setItem("depara-dfc", JSON.stringify(deParaDfc));
+  }, [deParaDfc, deParaDfcCarregado]);
+  const usosDfc = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const d of Object.values(deParaDfc)) c[d] = (c[d] ?? 0) + 1;
+    return c;
+  }, [deParaDfc]);
   const usosDre = useMemo(() => {
     const c: Record<string, number> = {};
     for (const d of Object.values(deParaDre)) c[d] = (c[d] ?? 0) + 1;
@@ -251,17 +275,18 @@ function Index() {
 
       <main className="mx-auto max-w-7xl px-6 py-6">
         {recuperando && <AcessoConta />}
-        {!recuperando && (menu === "modelos" || ecd) && <div role="radiogroup" aria-label="Demonstração" className="mb-4 inline-flex gap-1 rounded-lg border border-border bg-muted p-1">
-          {([["balanco", "Balanço Patrimonial"], ["dre", "DRE"]] as const).map(([k, n]) => (
+        {!recuperando && <div role="radiogroup" aria-label="Demonstração" className="mb-4 inline-flex gap-1 rounded-lg border border-border bg-muted p-1">
+          {([["balanco", "Balanço Patrimonial"], ["dre", "DRE"], ["dfc", "DFC"]] as const).map(([k, n]) => (
             <button key={k} type="button" role="radio" aria-checked={demonstracao === k} onClick={() => setDemonstracao(k)}
               className={`rounded-md px-4 py-1.5 text-sm font-medium ${demonstracao === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>{n}</button>
           ))}
         </div>}
         {menu === "modelos" && !recuperando && demonstracao === "dre" && <ModeloDre usos={usosDre} />}
+        {menu === "modelos" && !recuperando && demonstracao === "dfc" && <ModeloDfc usos={usosDfc} />}
         {menu === "modelos" && !recuperando && demonstracao === "balanco" && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} niveis={niveis} niveisEcd={niveisEcd(ecd?.linhas ?? [])} onNiveis={(n, removerExcedentes) => niveisMutation.mutateAsync({ data: { niveis: n, removerExcedentes } })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
         {erro && <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{erro}</div>}
 
-        {menu === "mapeamento" && (ecd && demonstracao === "dre" ? <MapeamentoDre linhas={dreLinhas} dePara={deParaDre} setDePara={setDeParaDre} /> : !ecd ? (
+        {menu === "mapeamento" && (demonstracao === "dfc" ? <MapeamentoDfc linhas={dfcLinhas} setLinhas={setDfcLinhas} dePara={deParaDfc} setDePara={setDeParaDfc} /> : ecd && demonstracao === "dre" ? <MapeamentoDre linhas={dreLinhas} dePara={deParaDre} setDePara={setDeParaDre} /> : !ecd ? (
           <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
             <h2 className="text-lg font-semibold">Importe o arquivo da ECD</h2>
             <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">

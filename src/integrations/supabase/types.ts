@@ -105,6 +105,28 @@ export type Database = {
         }
         Relationships: []
       }
+      dfc_modelos_usuario: {
+        Row: {
+          contas: NonNullable<Json>
+          modelo_base: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          contas: NonNullable<Json>
+          modelo_base: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          contas?: NonNullable<Json>
+          modelo_base?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       dre_modelos_usuario: {
         Row: {
           contas: NonNullable<Json>
