@@ -211,8 +211,19 @@ export const definirNiveis = createServerFn({ method: "POST" })
     const atual = new Map(brutas.map((c) => [c.codigoOriginal, c.codigo]));
     const novas = sugestoesFaltantes(ordenar(brutas.map((c) => ({ codigo: c.codigo, nome: c.nome, grupo: c.grupo }))), data.niveis, atual)
       .filter((c) => !originais.has(c.codigo));
+    const { data: excluidas, error: erroEx } = await context.supabase.from("balanco_ajustes_usuario").select("codigo").eq("excluida", true);
+    if (erroEx) throw new Error("Não foi possível carregar os ajustes do seu modelo.");
+    const removidas = new Set((excluidas ?? []).map((e) => e.codigo));
     for (const nivel of [4, 5]) {
-      const lote = novas.filter((c) => nivelConta(c.codigo) === nivel).map((c) => ({
+      const doNivel = novas.filter((c) => nivelConta(c.codigo) === nivel);
+      const reativar = doNivel.filter((c) => removidas.has(c.codigo)).map((c) => ({
+        user_id: context.userId, codigo: c.codigo, nome: c.nome, excluida: false, novo_codigo: null,
+      }));
+      if (reativar.length > 0) {
+        const { error: erro } = await context.supabase.from("balanco_ajustes_usuario").upsert(reativar);
+        if (erro) throw new Error("Os níveis foram salvos, mas não foi possível criar as contas sugeridas.");
+      }
+      const lote = doNivel.filter((c) => !removidas.has(c.codigo)).map((c) => ({
         user_id: context.userId, codigo: c.codigo, nome: c.nome, grupo: c.grupo, codigo_superior: c.superior,
       }));
       if (lote.length === 0) continue;
