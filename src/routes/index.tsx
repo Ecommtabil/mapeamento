@@ -5,13 +5,14 @@ import { useConta } from "../components/conta-provider";
 import { AcessoConta } from "../components/acesso-conta";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { obterModelo, incluirContaModelo, editarContaModelo, excluirContaModelo, moverContaModelo, inserirContaPosicao } from "../lib/modelo.functions";
+import { obterModelo, incluirContaModelo, editarContaModelo, excluirContaModelo, moverContaModelo, inserirContaPosicao, obterNiveis, definirNiveis } from "../lib/modelo.functions";
 import {
   consolidar,
   deParaDoModelo,
   conflitosHierarquia,
   remapearDePara,
   trocarDePara,
+  niveisEcd,
   deParaAposInsercao,
   EXEMPLO_ECD,
   MODELO_PADRAO,
@@ -61,6 +62,11 @@ function Index() {
   const inserirConta = useServerFn(inserirContaPosicao);
   const modeloQuery = useQuery({ queryKey: ["modelo-balanco", user?.id], queryFn: () => lerModelo(), enabled: !!user, retry: 1 });
   const modelo = modeloQuery.data ?? MODELO_PADRAO;
+  const lerNiveis = useServerFn(obterNiveis);
+  const salvarNiveis = useServerFn(definirNiveis);
+  const niveisQuery = useQuery({ queryKey: ["modelo-niveis", user?.id], queryFn: () => lerNiveis(), enabled: !!user, retry: 1 });
+  const niveis = niveisQuery.data ?? 3;
+  const niveisMutation = useMutation({ mutationFn: salvarNiveis, onSuccess: (n) => { queryClient.setQueryData(["modelo-niveis", user?.id], n); } });
   const contaMutation = useMutation({
     mutationFn: salvarConta,
     onSuccess: async (conta) => {
@@ -214,7 +220,7 @@ function Index() {
 
       <main className="mx-auto max-w-7xl px-6 py-6">
         {recuperando && <AcessoConta />}
-        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
+        {mostrarModelo && !recuperando && <ModeloBalanco modelo={modelo} onAdd={(conta) => contaMutation.mutateAsync({ data: conta })} onInsert={(conta) => inserirMutation.mutateAsync({ data: conta })} niveis={niveis} niveisEcd={niveisEcd(ecd?.linhas ?? [])} onNiveis={(n) => niveisMutation.mutateAsync({ data: { niveis: n } })} onEdit={(conta) => editarMutation.mutateAsync({ data: conta })} onDelete={(codigo) => excluirMutation.mutateAsync({ data: { codigo } })} onMove={(codigo, direcao) => moverMutation.mutateAsync({ data: { codigo, direcao } })} usos={usos} carregando={!!user && modeloQuery.isPending} falha={!!user && modeloQuery.isError} tentarNovamente={() => { void modeloQuery.refetch(); }} />}
         {erro && <div className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{erro}</div>}
 
         {!ecd ? (

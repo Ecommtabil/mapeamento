@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
-import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, irmaVizinha, inserirContaNaPosicao, contasDeslocadas, codigoSeguinte, type ContaPadrao } from "../lib/ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, irmaVizinha, inserirContaNaPosicao, contasDeslocadas, codigoSeguinte, checarNiveis, nivelConta, NIVEIS_MODELO, type ContaPadrao } from "../lib/ecd";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "./ui/alert-dialog";
 import { AcessoConta } from "./acesso-conta";
 import { useConta } from "./conta-provider";
 
-export function ModeloBalanco({ modelo, onAdd, onInsert, onEdit, onDelete, onMove, usos, carregando, falha, tentarNovamente }: {
+export function ModeloBalanco({ modelo, onAdd, onInsert, niveis, niveisEcd, onNiveis, onEdit, onDelete, onMove, usos, carregando, falha, tentarNovamente }: {
   modelo: ContaPadrao[]; onAdd: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
+  niveis: number; niveisEcd: number; onNiveis: (n: 3 | 4 | 5) => Promise<unknown>;
   onInsert: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
   onEdit: (conta: { codigo: string; nome: string; novoCodigo: string; superior: string }) => Promise<unknown>;
   onDelete: (codigo: string) => Promise<unknown>;
@@ -45,7 +46,7 @@ export function ModeloBalanco({ modelo, onAdd, onInsert, onEdit, onDelete, onMov
     setSalvando(true);
     setErro(""); setMensagem("");
     try {
-      editarContaPadrao(modelo, editando.codigo, nomeEdicao, codigoEdicao, superiorEdicao);
+      checarNiveis(editarContaPadrao(modelo, editando.codigo, nomeEdicao, codigoEdicao, superiorEdicao), niveis);
       await onEdit({ codigo: editando.codigo, nome: nomeEdicao.trim(), novoCodigo: codigoEdicao.trim(), superior: superiorEdicao });
       setMensagem(editando.codigo === codigoEdicao.trim()
         ? `Conta ${editando.codigo} atualizada no seu modelo.`
@@ -53,6 +54,18 @@ export function ModeloBalanco({ modelo, onAdd, onInsert, onEdit, onDelete, onMov
       setEditando(null);
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Não foi possível editar a conta.");
+    } finally { setSalvando(false); }
+  }
+
+  async function trocarNiveis(n: 3 | 4 | 5) {
+    setErro(""); setMensagem("");
+    try {
+      checarNiveis(modelo, n);
+      setSalvando(true);
+      await onNiveis(n);
+      setMensagem(`Modelo configurado com ${n} níveis de hierarquia.`);
+    } catch (error) {
+      setErro(error instanceof Error ? error.message : "Não foi possível alterar os níveis.");
     } finally { setSalvando(false); }
   }
 
@@ -90,11 +103,11 @@ export function ModeloBalanco({ modelo, onAdd, onInsert, onEdit, onDelete, onMov
     setSalvando(true);
     try {
       if (ocupado) {
-        inserirContaNaPosicao(modelo, superiorAtivo, codigo, nome);
+        checarNiveis(inserirContaNaPosicao(modelo, superiorAtivo, codigo, nome), niveis);
         await onInsert({ superior: superiorAtivo, codigo: codigo.trim(), nome: nome.trim() });
         setMensagem(`Conta ${codigo.trim()} — ${nome.trim()} inserida. ${deslocadas.length} conta(s) desceram uma posição, com filhas e vínculos do De-Para.`);
       } else {
-        adicionarContaPadrao(modelo, superiorAtivo, codigo, nome);
+        checarNiveis(adicionarContaPadrao(modelo, superiorAtivo, codigo, nome), niveis);
         await onAdd({ superior: superiorAtivo, codigo: codigo.trim(), nome: nome.trim() });
         setMensagem(`Conta ${codigo.trim()} — ${nome.trim()} salva no seu modelo.`);
       }
@@ -114,13 +127,22 @@ export function ModeloBalanco({ modelo, onAdd, onInsert, onEdit, onDelete, onMov
       <h2 id="modelo-titulo" className="text-lg font-semibold">Modelo de balanço</h2>
       <p className="mt-1 text-sm text-muted-foreground">Adicione, edite ou exclua contas no seu modelo individual, inclusive as contas do plano inicial. Altere nome, código e conta-mãe; as mudanças aparecem no De-Para e no balanço padronizado, sem afetar outros usuários.</p>
       <AcessoConta />
+      <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-border bg-muted p-3">
+        <span className="text-sm font-medium" id="niveis-titulo">Níveis de hierarquia do modelo</span>
+        <div role="radiogroup" aria-labelledby="niveis-titulo" className="flex gap-1">
+          {NIVEIS_MODELO.map((n) => <button key={n} type="button" role="radio" aria-checked={niveis === n} disabled={bloqueado} onClick={() => void trocarNiveis(n)}
+            className={`rounded-md border px-3 py-1 text-sm disabled:opacity-50 ${niveis === n ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background"}`}>{n} níveis</button>)}
+        </div>
+        <span className="text-xs text-muted-foreground">Ex.: {["1", "1.1", "1.1.1", "1.1.1.1", "1.1.1.1.1"].slice(0, niveis).join(" → ")}
+          {niveisEcd > 0 && ` · A ECD carregada tem ${niveisEcd} níveis${niveisEcd !== niveis && niveisEcd >= 3 && niveisEcd <= 5 ? ` — considere usar ${niveisEcd}` : ""}.`}</span>
+      </div>
       {carregando && <p role="status" className="mt-3 text-sm">Carregando seu modelo…</p>}
       {falha && <div role="alert" className="mt-3 text-sm text-destructive">Não foi possível carregar seu modelo. <button type="button" onClick={tentarNovamente} className="underline">Tentar novamente</button></div>}
       <form onSubmit={(e) => void incluir(e)}>
       <fieldset disabled={!user || carregando || falha || salvando} className="mt-4 grid items-end gap-3 disabled:opacity-50 md:grid-cols-2 lg:grid-cols-4">
         <label className="text-sm font-medium">Conta-mãe
           <select value={superiorAtivo} onChange={(e) => setSuperior(e.target.value)} className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2">
-            {modelo.map((c) => <option key={c.codigo} value={c.codigo}>{c.codigo} {c.nome}</option>)}
+            {modelo.filter((c) => nivelConta(c.codigo) < niveis).map((c) => <option key={c.codigo} value={c.codigo}>{c.codigo} {c.nome}</option>)}
           </select>
         </label>
         <label className="text-sm font-medium">Código da nova conta

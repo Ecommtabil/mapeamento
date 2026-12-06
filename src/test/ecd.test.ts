@@ -209,3 +209,10 @@ describe("inserir conta na posição", () => {
     expect(depTeste({ a: "1.1.2.1", b: "1.1.3" }, ["1.1.2", "1.1.3"])).toEqual({ a: "1.1.3.1", b: "1.1.4" });
   });
 });
+
+import { checarNiveis as niveisTeste } from "../lib/ecd";
+describe("níveis do modelo", () => {
+  const m = [{ codigo: "1", nome: "A", grupo: "A" as const }, { codigo: "1.1.1.1", nome: "B", grupo: "A" as const }];
+  it("aceita conta de 4º nível com 4 níveis", () => { expect(() => niveisTeste(m, 4)).not.toThrow(); });
+  it("rejeita conta de 4º nível com 3 níveis", () => { expect(() => niveisTeste(m, 3)).toThrow(); });
+});

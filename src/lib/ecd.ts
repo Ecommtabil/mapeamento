@@ -134,6 +134,21 @@ export const MODELO_PADRAO: ContaPadrao[] = [
   { codigo: "2.3.3", nome: "Lucros ou Prejuízos Acumulados", grupo: "P" },
 ];
 
+export const NIVEIS_MODELO = [3, 4, 5] as const;
+export const nivelConta = (codigo: string) => codigo.split(".").length;
+
+/** Garante que nenhuma conta do modelo passe da quantidade de níveis escolhida. */
+export function checarNiveis(modelo: ContaPadrao[], niveis: number): void {
+  const funda = modelo.find((c) => nivelConta(c.codigo) > niveis);
+  if (funda) throw new Error(`O modelo está limitado a ${niveis} níveis; a conta ${funda.codigo} ficaria no ${nivelConta(funda.codigo)}º nível. Aumente os níveis do modelo ou escolha outra conta-mãe.`);
+}
+
+/** Níveis padrão quando o usuário ainda não escolheu: no mínimo 3, ou a profundidade atual. */
+export const niveisPadrao = (modelo: ContaPadrao[]) => Math.min(5, Math.max(3, ...modelo.map((c) => nivelConta(c.codigo))));
+
+/** Quantidade de níveis da hierarquia da ECD (maior nível J100). */
+export const niveisEcd = (linhas: LinhaBalanco[]) => linhas.reduce((m, l) => Math.max(m, l.nivel), 0);
+
 /** Inclui uma conta diretamente sob uma conta existente e herda seu grupo. */
 export function adicionarContaPadrao(
   modelo: ContaPadrao[], superior: string, codigo: string, nome: string,

@@ -39,6 +39,25 @@ export type Database = {
         }
         Relationships: []
       }
+      balanco_config_usuario: {
+        Row: {
+          niveis: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          niveis?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          niveis?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       balanco_contas_base: {
         Row: {
           codigo: string

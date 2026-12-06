@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, moverContaPadrao, inserirContaNaPosicao, contasDeslocadas, codigoSeguinte, type ContaPadrao } from "./ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, moverContaPadrao, checarNiveis, niveisPadrao, inserirContaNaPosicao, contasDeslocadas, codigoSeguinte, type ContaPadrao } from "./ecd";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -42,6 +42,17 @@ async function lerContasBrutas(client: SupabaseClient<Database>): Promise<ContaB
   });
 }
 
+async function lerNiveis(client: SupabaseClient<Database>): Promise<number> {
+  const salvo = await lerNiveisSalvos(client);
+  return salvo ?? niveisPadrao(await lerModelo(client));
+}
+
+async function lerNiveisSalvos(client: SupabaseClient<Database>): Promise<number | null> {
+  const { data, error } = await client.from("balanco_config_usuario").select("niveis").maybeSingle();
+  if (error) throw new Error("Não foi possível carregar os níveis do seu modelo.");
+  return data?.niveis ?? null;
+}
+
 async function lerModelo(client: SupabaseClient<Database>): Promise<ContaPadrao[]> {
   return ordenar(await lerContasBrutas(client));
 }
@@ -56,6 +67,7 @@ export const incluirContaModelo = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const modelo = await lerModelo(context.supabase);
     const atualizado = adicionarContaPadrao(modelo, data.superior, data.codigo, data.nome);
+    checarNiveis(atualizado, await lerNiveis(context.supabase));
     const conta = atualizado.find((c) => c.codigo === data.codigo);
     if (!conta) throw new Error("Conta inválida.");
     const { error } = await context.supabase.from("balanco_contas_usuario").insert({
@@ -77,6 +89,7 @@ export const editarContaModelo = createServerFn({ method: "POST" })
     const brutas = await lerContasBrutas(context.supabase);
     const modelo = ordenar(brutas);
     const atualizado = editarContaPadrao(modelo, data.codigo, data.nome, data.novoCodigo, data.superior);
+    checarNiveis(atualizado, await lerNiveis(context.supabase));
     const nomes = new Map(atualizado.map((c) => [c.codigo, c.nome]));
     const afetadas = brutas.filter((c) => c.codigo === data.codigo || c.codigo.startsWith(`${data.codigo}.`));
     const ajustes = afetadas.map((conta) => {
@@ -146,6 +159,7 @@ export const inserirContaPosicao = createServerFn({ method: "POST" })
     const brutas = await lerContasBrutas(context.supabase);
     const modelo = ordenar(brutas.map((c) => ({ codigo: c.codigo, nome: c.nome, grupo: c.grupo })));
     const atualizado = inserirContaNaPosicao(modelo, data.superior, data.codigo, data.nome);
+    checarNiveis(atualizado, await lerNiveis(context.supabase));
     const conta = atualizado.find((c) => c.codigo === data.codigo);
     if (!conta) throw new Error("Conta inválida.");
     const deslocadas = contasDeslocadas(modelo, data.codigo);
@@ -165,4 +179,19 @@ export const inserirContaPosicao = createServerFn({ method: "POST" })
     });
     if (error) throw new Error("Não foi possível inserir a conta nesta posição. Atualize o modelo e tente novamente.");
     return { modelo: await lerModelo(context.supabase), deslocadas };
+  });
+
+export const obterNiveis = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(({ context }) => lerNiveis(context.supabase));
+
+export const definirNiveis = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ niveis: z.union([z.literal(3), z.literal(4), z.literal(5)]) }))
+  .handler(async ({ data, context }) => {
+    checarNiveis(await lerModelo(context.supabase), data.niveis);
+    const { error } = await context.supabase.from("balanco_config_usuario")
+      .upsert({ user_id: context.userId, niveis: data.niveis, updated_at: new Date().toISOString() });
+    if (error) throw new Error("Não foi possível salvar os níveis do modelo.");
+    return data.niveis;
   });
