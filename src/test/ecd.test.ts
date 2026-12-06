@@ -216,3 +216,16 @@ describe("níveis do modelo", () => {
   it("aceita conta de 4º nível com 4 níveis", () => { expect(() => niveisTeste(m, 4)).not.toThrow(); });
   it("rejeita conta de 4º nível com 3 níveis", () => { expect(() => niveisTeste(m, 3)).toThrow(); });
 });
+
+import { sugestoesFaltantes as sugTeste, MODELO_PADRAO as BASE } from "../lib/ecd";
+describe("contas sugeridas por nível", () => {
+  it("com 4 níveis cria só contas do 4º nível", () => {
+    const s = sugTeste(BASE, 4);
+    expect(s.some((c) => c.codigo === "1.1.1.1" && c.nome === "Caixa")).toBe(true);
+    expect(s.every((c) => c.codigo.split(".").length === 4)).toBe(true);
+  });
+  it("com 5 níveis inclui o 5º nível sob as sugestões do 4º", () => {
+    expect(sugTeste(BASE, 5).some((c) => c.codigo === "1.1.1.2.1")).toBe(true);
+  });
+  it("com 3 níveis não sugere nada", () => { expect(sugTeste(BASE, 3)).toEqual([]); });
+});

@@ -146,6 +146,45 @@ export function checarNiveis(modelo: ContaPadrao[], niveis: number): void {
 /** Níveis padrão quando o usuário ainda não escolheu: no mínimo 3, ou a profundidade atual. */
 export const niveisPadrao = (modelo: ContaPadrao[]) => Math.min(5, Math.max(3, ...modelo.map((c) => nivelConta(c.codigo))));
 
+/** Contas sugeridas para o 4º e 5º níveis, por código da conta-mãe. */
+export const SUGESTOES_NIVEIS: Record<string, string[]> = {
+  "1.1.1": ["Caixa", "Bancos Conta Movimento", "Aplicações de Liquidez Imediata"],
+  "1.1.3": ["Clientes Nacionais", "Clientes Estrangeiros", "(-) Perdas Estimadas com Créditos"],
+  "1.1.4": ["Mercadorias para Revenda", "Matérias-Primas", "Produtos Acabados"],
+  "1.1.5": ["ICMS a Recuperar", "PIS e COFINS a Recuperar", "IRPJ e CSLL a Recuperar"],
+  "1.1.6": ["Adiantamentos a Fornecedores", "Adiantamentos a Empregados"],
+  "1.2.3": ["Máquinas e Equipamentos", "Veículos", "Móveis e Utensílios", "Imóveis"],
+  "1.2.4": ["Softwares", "Marcas e Patentes"],
+  "2.1.1": ["Fornecedores Nacionais", "Fornecedores Estrangeiros"],
+  "2.1.3": ["Salários a Pagar", "INSS a Recolher", "FGTS a Recolher", "Provisão de Férias"],
+  "2.1.4": ["ICMS a Recolher", "PIS e COFINS a Recolher", "IRPJ e CSLL a Recolher", "ISS a Recolher"],
+  "2.3.1": ["Capital Subscrito", "(-) Capital a Integralizar"],
+  "2.3.2": ["Reserva Legal", "Reservas de Lucros"],
+  "1.1.1.2": ["Banco Conta Principal", "Banco Conta Secundária"],
+  "1.1.3.1": ["Duplicatas a Receber", "Cartões a Receber"],
+  "1.2.3.1": ["Custo de Aquisição", "Benfeitorias"],
+  "2.1.3.4": ["Férias", "13º Salário"],
+};
+
+/** Contas sugeridas que faltam no modelo até o nível escolhido (pais antes das filhas). */
+export function sugestoesFaltantes(modelo: ContaPadrao[], niveis: number): { superior: string; codigo: string; nome: string; grupo: "A" | "P" }[] {
+  const existentes = new Map(modelo.map((c) => [c.codigo, c]));
+  const novas: { superior: string; codigo: string; nome: string; grupo: "A" | "P" }[] = [];
+  const pais = Object.keys(SUGESTOES_NIVEIS).sort((a, b) => nivelConta(a) - nivelConta(b));
+  for (const superior of pais) {
+    const mae = existentes.get(superior);
+    if (!mae || nivelConta(superior) + 1 > niveis) continue;
+    (SUGESTOES_NIVEIS[superior] ?? []).forEach((nome, i) => {
+      const codigo = `${superior}.${i + 1}`;
+      if (existentes.has(codigo)) return;
+      const conta = { codigo, nome, grupo: mae.grupo };
+      existentes.set(codigo, conta);
+      novas.push({ superior, ...conta });
+    });
+  }
+  return novas;
+}
+
 /** Quantidade de níveis da hierarquia da ECD (maior nível J100). */
 export const niveisEcd = (linhas: LinhaBalanco[]) => linhas.reduce((m, l) => Math.max(m, l.nivel), 0);
 

@@ -6,7 +6,7 @@ import { useConta } from "./conta-provider";
 
 export function ModeloBalanco({ modelo, onAdd, onInsert, niveis, niveisEcd, onNiveis, onEdit, onDelete, onMove, usos, carregando, falha, tentarNovamente }: {
   modelo: ContaPadrao[]; onAdd: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
-  niveis: number; niveisEcd: number; onNiveis: (n: 3 | 4 | 5) => Promise<unknown>;
+  niveis: number; niveisEcd: number; onNiveis: (n: 3 | 4 | 5) => Promise<{ criadas: number }>;
   onInsert: (conta: { superior: string; codigo: string; nome: string }) => Promise<unknown>;
   onEdit: (conta: { codigo: string; nome: string; novoCodigo: string; superior: string }) => Promise<unknown>;
   onDelete: (codigo: string) => Promise<unknown>;
@@ -62,8 +62,8 @@ export function ModeloBalanco({ modelo, onAdd, onInsert, niveis, niveisEcd, onNi
     try {
       checarNiveis(modelo, n);
       setSalvando(true);
-      await onNiveis(n);
-      setMensagem(`Modelo configurado com ${n} níveis de hierarquia.`);
+      const r = await onNiveis(n);
+      setMensagem(`Modelo configurado com ${n} níveis de hierarquia.${r.criadas > 0 ? ` ${r.criadas} conta(s) sugerida(s) foram criadas; edite ou exclua à vontade.` : ""}`);
     } catch (error) {
       setErro(error instanceof Error ? error.message : "Não foi possível alterar os níveis.");
     } finally { setSalvando(false); }

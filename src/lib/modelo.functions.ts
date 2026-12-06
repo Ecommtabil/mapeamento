@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, moverContaPadrao, checarNiveis, niveisPadrao, inserirContaNaPosicao, contasDeslocadas, codigoSeguinte, type ContaPadrao } from "./ecd";
+import { adicionarContaPadrao, editarContaPadrao, excluirContaPadrao, moverContaPadrao, checarNiveis, niveisPadrao, sugestoesFaltantes, nivelConta, inserirContaNaPosicao, contasDeslocadas, codigoSeguinte, type ContaPadrao } from "./ecd";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
@@ -193,5 +193,16 @@ export const definirNiveis = createServerFn({ method: "POST" })
     const { error } = await context.supabase.from("balanco_config_usuario")
       .upsert({ user_id: context.userId, niveis: data.niveis, updated_at: new Date().toISOString() });
     if (error) throw new Error("Não foi possível salvar os níveis do modelo.");
-    return data.niveis;
+    const brutas = await lerContasBrutas(context.supabase);
+    const originais = new Set(brutas.map((c) => c.codigoOriginal));
+    const novas = sugestoesFaltantes(ordenar(brutas), data.niveis).filter((c) => !originais.has(c.codigo));
+    for (const nivel of [4, 5]) {
+      const lote = novas.filter((c) => nivelConta(c.codigo) === nivel).map((c) => ({
+        user_id: context.userId, codigo: c.codigo, nome: c.nome, grupo: c.grupo, codigo_superior: c.superior,
+      }));
+      if (lote.length === 0) continue;
+      const { error: erro } = await context.supabase.from("balanco_contas_usuario").insert(lote);
+      if (erro) throw new Error("Os níveis foram salvos, mas não foi possível criar as contas sugeridas.");
+    }
+    return { niveis: data.niveis, criadas: novas.length, modelo: await lerModelo(context.supabase) };
   });

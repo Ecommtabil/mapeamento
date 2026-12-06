@@ -66,7 +66,7 @@ function Index() {
   const salvarNiveis = useServerFn(definirNiveis);
   const niveisQuery = useQuery({ queryKey: ["modelo-niveis", user?.id], queryFn: () => lerNiveis(), enabled: !!user, retry: 1 });
   const niveis = niveisQuery.data ?? 3;
-  const niveisMutation = useMutation({ mutationFn: salvarNiveis, onSuccess: (n) => { queryClient.setQueryData(["modelo-niveis", user?.id], n); } });
+  const niveisMutation = useMutation({ mutationFn: salvarNiveis, onSuccess: async (r) => { queryClient.setQueryData(["modelo-niveis", user?.id], r.niveis); await atualizarModelo(r.modelo); } });
   const contaMutation = useMutation({
     mutationFn: salvarConta,
     onSuccess: async (conta) => {
